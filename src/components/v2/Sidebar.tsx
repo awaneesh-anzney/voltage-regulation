@@ -4,12 +4,12 @@ import { useState } from "react";
 import {
   Zap, BarChart3, DollarSign, Shield, Network, ShieldAlert, Activity,
   Cable, Sparkles, FileText, History, Home, Lock, Gauge, Scale, Compass,
-  ChevronDown, ChevronRight, PanelLeftClose, PanelLeft, Settings, FolderOpen
+  ChevronDown, ChevronRight, PanelLeftClose, PanelLeft, Settings, FolderOpen, Maximize2, CloudLightning
 } from "lucide-react";
 
 export type ModuleId =
   | "home" | "projects"
-  | "fault" | "loadflow" | "losses" | "contingency" | "protection" | "ctsizing" | "earthmat"
+  | "fault" | "loadflow" | "losses" | "contingency" | "protection" | "ctsizing" | "earthmat" | "airclearances" | "lightning"
   | "conductorsizing" | "sagtension" | "scforces"
   | "ai" | "report" | "history";
 
@@ -38,8 +38,10 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "losses",      label: "Losses & ROI",       icon: DollarSign },
       { id: "contingency", label: "N-1 Contingency",    icon: Shield },
       { id: "protection",  label: "Protection Coord.",  icon: ShieldAlert },
-      { id: "ctsizing",    label: "CT Sizing",          icon: Gauge },
-      { id: "earthmat",    label: "Earthmat Design",    icon: Compass },
+      { id: "ctsizing",      label: "CT Sizing",          icon: Gauge },
+      { id: "earthmat",      label: "Earthmat Design",    icon: Compass },
+      { id: "airclearances", label: "Air Clearances",     icon: Maximize2 },
+      { id: "lightning",     label: "Lightning (DSLP)",   icon: CloudLightning },
     ],
   },
   {

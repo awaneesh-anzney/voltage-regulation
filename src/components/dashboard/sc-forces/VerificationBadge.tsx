@@ -1,11 +1,16 @@
 import { VerificationTag } from "@/lib/types/verification";
-import { CheckCircle2, AlertTriangle, XCircle, MinusCircle, HelpCircle } from "lucide-react";
+import { CheckCircle2, AlertTriangle, XCircle, MinusCircle, HelpCircle, GitBranch } from "lucide-react";
 
 const BADGE_CONFIG: Record<VerificationTag, { label: string; classes: string; Icon: React.ElementType }> = {
   VERIFIED: {
     label: "Verified",
     classes: "bg-emerald-500/10 border-emerald-500/20 text-emerald-400",
     Icon: CheckCircle2,
+  },
+  ANALYTICAL_DERIVATION: {
+    label: "Analytical",
+    classes: "bg-cyan-500/10 border-cyan-500/20 text-cyan-400",
+    Icon: GitBranch,
   },
   APPROXIMATE: {
     label: "Approximate",

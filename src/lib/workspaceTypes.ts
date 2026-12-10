@@ -6,6 +6,8 @@ import { getDefaultBuses, getDefaultBranches } from "@/components/v2/LoadFlowMod
 import { LossesInputs, getDefaultLossesInputs } from "@/components/v2/LossesModule";
 import { CTSizingInputs, getDefaultCTSizingInputs } from "@/lib/ctSizingEngine";
 import { ProtectionInputs, getDefaultProtectionInputs } from "@/lib/protectionEngine";
+import { AirClearancesUnifiedInput, getDefaultAirClearancesInput } from "@/lib/airClearancesEngine";
+import { LightningUnifiedInput, getDefaultLightningInput } from "@/lib/lightningProtectionEngine";
 
 export interface ProjectState {
   projectName: string;
@@ -20,6 +22,8 @@ export interface ProjectState {
   lossesInputs: LossesInputs;
   ctInputs: CTSizingInputs;
   protectionInputs: ProtectionInputs;
+  airClearancesInputs?: AirClearancesUnifiedInput;
+  lightningInputs?: LightningUnifiedInput;
   hasLinkedFault: boolean;
   hasLinkedSag: boolean;
   faultLinkedValues: { ik3: number; xr: number } | null;
@@ -83,6 +87,8 @@ export function getInitialProjectState(projectName: string = "Riyadh North 220kV
     lossesInputs: getDefaultLossesInputs(),
     ctInputs: getDefaultCTSizingInputs(),
     protectionInputs: getDefaultProtectionInputs(),
+    airClearancesInputs: getDefaultAirClearancesInput("220kv"),
+    lightningInputs: getDefaultLightningInput("400kv_gilgel"),
     hasLinkedFault: false,
     hasLinkedSag: false,
     faultLinkedValues: null,

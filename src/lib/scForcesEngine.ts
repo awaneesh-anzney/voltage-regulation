@@ -8,7 +8,7 @@
 //  - UNVERIFIED / STUB: no closed-form source was available (IEC chart values Fig.9/10/12);
 //    do NOT use in production until real chart data or Annex polynomial fits are supplied
 
-import { EngineTraceOutput, TraceableParameter, VerificationTag, SCTraceKey } from "./types/verification";
+import { EngineTraceOutput, TraceableParameter, VerificationTag, SCTraceKey, VERIFICATION_SEVERITY } from "./types/verification";
 import { CLAUSE_REGISTRY } from "./clauseRegistry";
 import { SCInputs, SCResults, SolverResult, SolverDiagnostics, SCSolverError, FfdMethod } from "./types/scForcesTypes";
 export type { SCInputs, SCResults, SolverResult, SolverDiagnostics, FfdMethod };
@@ -524,12 +524,7 @@ export function computeVeClashEq52(v2: number, N: number, xi: number, v4: number
   return 0.5 + Math.sqrt(inside);
 }
 
-const SEVERITY: Record<VerificationTag, number> = {
-  VERIFIED: 0,
-  APPROXIMATE: 1,
-  UNVERIFIED_CANDIDATE: 2,
-  NOT_YET_ASSESSED: 3,
-};
+const SEVERITY = VERIFICATION_SEVERITY;
 
 export function buildEngineTrace(inp: SCInputs, res: SCResults): EngineTraceOutput {
   const pinchRelevant = inp.nc > 1;

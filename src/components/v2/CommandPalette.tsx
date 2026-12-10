@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Search, ShieldAlert, Network, DollarSign, Shield, Cable, Activity,
   Sparkles, FileText, History, Home, Play, FileDown, Zap, Command,
-  FilePlus, Save, FolderOpen, Gauge, Scale
+  FilePlus, Save, FolderOpen, Gauge, Scale, Maximize2, CloudLightning
 } from "lucide-react";
 import type { ModuleId } from "@/components/v2/Sidebar";
 
@@ -41,6 +41,8 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onRunCalculation, 
     { id: "contingency", label: "N-1 Contingency", description: "Single outage reliability", icon: Shield, category: "navigate", action: () => { onNavigate("contingency"); onClose(); } },
     { id: "protection", label: "Protection Coord.", description: "TCC curve coordination", icon: ShieldAlert, category: "navigate", action: () => { onNavigate("protection"); onClose(); } },
     { id: "ctsizing", label: "CT Sizing", description: "IS 2705 / IEC 61869", icon: Gauge, category: "navigate", action: () => { onNavigate("ctsizing"); onClose(); } },
+    { id: "airclearances", label: "Air Clearances & Insulation", description: "BS EN 50341-1 Table E.5, IEEE 1427 Annex B & CEA Schedule-2", icon: Maximize2, category: "navigate", action: () => { onNavigate("airclearances"); onClose(); } },
+    { id: "lightning", label: "Lightning Protection (DSLP)", description: "IEEE 998 Rolling Sphere & IEC 62305-2 Building Risk", icon: CloudLightning, category: "navigate", action: () => { onNavigate("lightning"); onClose(); } },
     { id: "conductorsizing", label: "Conductor Sizing", description: "Continuous ampacity & SC withstand check", icon: Scale, category: "navigate", action: () => { onNavigate("conductorsizing"); onClose(); } },
     { id: "sagtension", label: "Sag-Tension", description: "IS 802 catenary calculation", icon: Cable, category: "navigate", action: () => { onNavigate("sagtension"); onClose(); } },
     { id: "scforces", label: "SC Forces", description: "IEC 60865-1 mechanical forces", icon: Activity, category: "navigate", action: () => { onNavigate("scforces"); onClose(); } },

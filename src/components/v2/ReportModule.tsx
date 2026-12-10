@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileText, FileSpreadsheet, FileJson, Activity, ShieldAlert, Cable, Database } from "lucide-react";
+import { Download, FileText, FileSpreadsheet, FileJson, Activity, ShieldAlert, Cable, Database, Maximize2, CloudLightning } from "lucide-react";
 import type { SCInputs, SCResults } from "@/lib/scForcesEngine";
 import type { FaultInput, FaultResults } from "@/lib/faultSolver";
 import type { SagTensionInputs, SagTensionResults } from "@/lib/sagTensionEngine";
+import type { AirClearancesUnifiedResult } from "@/lib/airClearancesEngine";
+import type { LightningUnifiedResult } from "@/lib/lightningProtectionEngine";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 
@@ -13,10 +15,12 @@ interface ReportModuleProps {
   scResults: SCResults | null;
   faultResults: FaultResults | null;
   sagResults: SagTensionResults | null;
+  airClearancesResults?: AirClearancesUnifiedResult | null;
+  lightningResults?: LightningUnifiedResult | null;
 }
 
-export function ReportModule({ project, scResults, faultResults, sagResults }: ReportModuleProps) {
-  const [activeReport, setActiveReport] = useState<"dashboard" | "scforces" | "fault" | "sagtension">("dashboard");
+export function ReportModule({ project, scResults, faultResults, sagResults, airClearancesResults, lightningResults }: ReportModuleProps) {
+  const [activeReport, setActiveReport] = useState<"dashboard" | "scforces" | "fault" | "sagtension" | "airclearances" | "lightning">("dashboard");
 
   const handleExportJSON = () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(project, null, 2));
@@ -61,6 +65,28 @@ export function ReportModule({ project, scResults, faultResults, sagResults }: R
     }
   };
 
+  const handlePrintAirClearances = () => {
+    if (airClearancesResults) {
+      setActiveReport("airclearances");
+      setTimeout(() => {
+        window.print();
+      }, 500);
+    } else {
+      alert("No Air Clearances results available to print.");
+    }
+  };
+
+  const handlePrintLightning = () => {
+    if (lightningResults) {
+      setActiveReport("lightning");
+      setTimeout(() => {
+        window.print();
+      }, 500);
+    } else {
+      alert("No Lightning Protection results available to print.");
+    }
+  };
+
   if (activeReport === "scforces" && scResults) {
     return <SCForcesReportTemplate inputs={project.scInputs} results={scResults} onBack={() => setActiveReport("dashboard")} />;
   }
@@ -69,6 +95,12 @@ export function ReportModule({ project, scResults, faultResults, sagResults }: R
   }
   if (activeReport === "sagtension" && sagResults) {
     return <SagTensionReportTemplate inputs={project.sagInputs} results={sagResults} onBack={() => setActiveReport("dashboard")} />;
+  }
+  if (activeReport === "airclearances" && airClearancesResults) {
+    return <AirClearancesReportTemplate results={airClearancesResults} onBack={() => setActiveReport("dashboard")} />;
+  }
+  if (activeReport === "lightning" && lightningResults) {
+    return <LightningReportTemplate results={lightningResults} onBack={() => setActiveReport("dashboard")} />;
   }
 
   return (
@@ -180,6 +212,58 @@ export function ReportModule({ project, scResults, faultResults, sagResults }: R
           >
             <FileText className="w-4 h-4" />
             {sagResults ? "Generate & Print PDF" : "Missing Calculations"}
+          </button>
+        </div>
+
+        {/* Air Clearances Report */}
+        <div className="bg-card border border-border rounded-2xl p-5 flex flex-col">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-purple-500/10 border border-purple-500/30 flex items-center justify-center shrink-0">
+                <Maximize2 className="w-5 h-5 text-purple-500" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Air Clearances &amp; Insulation</h3>
+                <p className="text-[11px] text-muted-foreground">A4 PDF Report</p>
+              </div>
+            </div>
+          </div>
+          <p className="text-[12px] text-muted-foreground/80 flex-1 mb-6">
+            BS EN 50341-1 Table E.5, IEEE Std 1427-2020 Annex B BIL/BSL summary, and CEA Schedule-2 benchmark report.
+          </p>
+          <button
+            onClick={handlePrintAirClearances}
+            disabled={!airClearancesResults}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-500 text-white font-bold text-[13px] hover:bg-purple-600 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <FileText className="w-4 h-4" />
+            {airClearancesResults ? "Generate & Print PDF" : "Missing Calculations"}
+          </button>
+        </div>
+
+        {/* DSLP Lightning Protection Report */}
+        <div className="bg-card border border-border rounded-2xl p-5 flex flex-col">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center shrink-0">
+                <CloudLightning className="w-5 h-5 text-cyan-500" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Lightning Protection (DSLP)</h3>
+                <p className="text-[11px] text-muted-foreground">A4 PDF Report</p>
+              </div>
+            </div>
+          </div>
+          <p className="text-[12px] text-muted-foreground/80 flex-1 mb-6">
+            Switchyard Direct Stroke Lightning Protection (IEEE 998 Rolling Sphere) &amp; Control Building Risk Assessment (IEC 62305-2).
+          </p>
+          <button
+            onClick={handlePrintLightning}
+            disabled={!lightningResults}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 text-white font-bold text-[13px] hover:bg-cyan-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <FileText className="w-4 h-4" />
+            {lightningResults ? "Generate & Print PDF" : "Missing Calculations"}
           </button>
         </div>
       </div>
@@ -1110,6 +1194,201 @@ function SagTensionReportTemplate({ inputs, results, onBack }: { inputs: SagTens
               <div className="font-bold">Maximum Design Sag: <span className="font-mono text-lg">{results.maxSag_m.toFixed(3)} m</span></div>
               <div className="text-[10px] text-gray-700 mt-1">This defines the minimum tower height/clearance.</div>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AirClearancesReportTemplate({
+  results,
+  onBack,
+}: {
+  results: AirClearancesUnifiedResult;
+  onBack: () => void;
+}) {
+  const { en50341, ieee1427, ceaBenchmark } = results;
+  return (
+    <div className="w-full h-full relative">
+      <div className="absolute top-4 right-4 flex items-center gap-3 print:hidden z-10">
+        <button onClick={onBack} className="px-4 py-2 rounded-lg bg-card border border-border text-[12px] font-bold text-foreground hover:bg-accent transition-colors">
+          Back to Dashboard
+        </button>
+        <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-purple-500 text-[12px] font-bold text-white hover:bg-purple-600 transition-colors">
+          Print PDF Again
+        </button>
+      </div>
+
+      <style dangerouslySetInnerHTML={{__html: `
+        @media print {
+          body * { visibility: hidden; }
+          #report-print-area, #report-print-area * { visibility: visible; }
+          #report-print-area { position: relative !important; left: 0; top: 0; width: 100%; background: white !important; color: black !important; }
+          html, body, main, section, div { height: auto !important; min-height: auto !important; max-height: none !important; overflow: visible !important; }
+          @page { size: A4 landscape; margin: 12mm 15mm; }
+          .pdf-table, .calc-block { break-inside: avoid; page-break-inside: avoid; }
+          .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+          .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 4px 6px; text-align: left; font-size: 11px; }
+          .pdf-table th { background: #f0f0f0; font-weight: bold; }
+        }
+      `}} />
+
+      <div id="report-print-area" className="w-full bg-white text-black min-h-screen font-sans text-[13px] leading-tight print:block p-6">
+        <div className="flex justify-between items-end border-b-2 border-black pb-2 mb-6">
+          <div>
+            <h1 className="text-2xl font-black uppercase tracking-tight m-0 p-0 leading-none">
+              Air Clearances &amp; Insulation Coordination Report
+            </h1>
+            <p className="text-[11px] font-bold mt-1 text-gray-600">
+              BS EN 50341-1:2012 Table E.5 · IEEE Std 1427-2020 Annex B · CEA Schedule-2 (Mode: {ieee1427.inputs.calculationMode})
+            </p>
+            <p className="text-[10px] italic mt-1 text-gray-600">
+              Worst-case verification status: {results.overallWorstCaseVerification}
+            </p>
+          </div>
+          <div className="text-right text-[10px] uppercase font-bold text-gray-500">
+            GridIntel Substation Design <br/> {new Date().toLocaleDateString()}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-6">
+          <div className="calc-block">
+            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
+              1. BS EN 50341-1 Overhead Clearances ({en50341.inputs.Us_kV} kV @ {en50341.inputs.altitudeM} m)
+            </h2>
+            <table className="pdf-table">
+              <tbody>
+                <tr><td>Fast-Front Del / Dpp</td><td className="font-mono font-bold">{en50341.fastFront.Del_m.toFixed(3)} m / {en50341.fastFront.Dpp_m.toFixed(3)} m</td></tr>
+                <tr><td>Slow-Front Del / Dpp</td><td className="font-mono">{en50341.slowFront.applicable ? `${en50341.slowFront.Del_m?.toFixed(3)} m / ${en50341.slowFront.Dpp_m?.toFixed(3)} m` : "N/A (Range I)"}</td></tr>
+                <tr><td>Power Frequency D50Hz_p_e / D50Hz_p_p</td><td className="font-mono font-bold">{en50341.powerFrequency.D50Hz_pe_m.toFixed(3)} m / {en50341.powerFrequency.D50Hz_pp_m.toFixed(3)} m</td></tr>
+                <tr><td>Governing Del / Dpp</td><td className="font-mono font-bold">{en50341.governing.Del_m.toFixed(3)} m / {en50341.governing.Dpp_m.toFixed(3)} m</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="calc-block">
+            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
+              2. IEEE 1427 Substation &amp; CEA Benchmark ({ieee1427.inputs.nominalVoltageKv} kV @ {ieee1427.inputs.altitudeM} m)
+            </h2>
+            <table className="pdf-table">
+              <tbody>
+                <tr><td>BIL-based P-G / P-P ({ieee1427.inputs.selectedBIL_kV} kV)</td><td className="font-mono">{ieee1427.bilClearances.Sp_g_m.toFixed(2)} m / {ieee1427.bilClearances.Sp_p_m.toFixed(2)} m</td></tr>
+                <tr><td>BSL-based P-G / P-P (Site Altitude)</td><td className="font-mono">{ieee1427.bslPhaseToGround.SLG_alt_m.toFixed(2)} m / {ieee1427.bslPhaseToPhase.Spp_alt_m.toFixed(2)} m</td></tr>
+                <tr><td>IEEE 1427 Governing P-G / P-P</td><td className="font-mono font-bold">{ieee1427.governing.Spg_m.toFixed(2)} m / {ieee1427.governing.Spp_m.toFixed(2)} m</td></tr>
+                <tr><td>CEA Schedule-2 Statutory P-E / P-P</td><td className="font-mono">{ceaBenchmark.ceaSpec.phaseToEarth.conductorStructure.toFixed(2)} m / {ceaBenchmark.ceaSpec.phaseToPhase.conductorConductor.toFixed(2)} m</td></tr>
+                <tr><td>Recommended Design P-E / P-P</td><td className="font-mono font-bold">{ceaBenchmark.recommendedDesignPhaseToEarth_m.toFixed(2)} m / {ceaBenchmark.recommendedDesignPhaseToPhase_m.toFixed(2)} m</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LightningReportTemplate({
+  results,
+  onBack,
+}: {
+  results: LightningUnifiedResult;
+  onBack: () => void;
+}) {
+  const { ieee998, iec62305 } = results;
+  return (
+    <div className="w-full h-full relative">
+      <div className="absolute top-4 right-4 flex items-center gap-3 print:hidden z-10">
+        <button onClick={onBack} className="px-4 py-2 rounded-lg bg-card border border-border text-[12px] font-bold text-foreground hover:bg-accent transition-colors">
+          Back to Dashboard
+        </button>
+        <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-cyan-600 text-[12px] font-bold text-white hover:bg-cyan-700 transition-colors">
+          Print PDF Again
+        </button>
+      </div>
+
+      <style dangerouslySetInnerHTML={{__html: `
+        @media print {
+          body * { visibility: hidden; }
+          #report-print-area, #report-print-area * { visibility: visible; }
+          #report-print-area { position: relative !important; left: 0; top: 0; width: 100%; background: white !important; color: black !important; }
+          html, body, main, section, div { height: auto !important; min-height: auto !important; max-height: none !important; overflow: visible !important; }
+          @page { size: A4 landscape; margin: 12mm 15mm; }
+          .pdf-table, .calc-block { break-inside: avoid; page-break-inside: avoid; }
+          .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+          .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 4px 6px; text-align: left; font-size: 11px; }
+          .pdf-table th { background: #f0f0f0; font-weight: bold; }
+        }
+      `}} />
+
+      <div id="report-print-area" className="w-full bg-white text-black min-h-screen font-sans text-[13px] leading-tight print:block p-6">
+        <div className="flex justify-between items-end border-b-2 border-black pb-2 mb-6">
+          <div>
+            <h1 className="text-2xl font-black uppercase tracking-tight m-0 p-0 leading-none">
+              Direct Stroke Lightning Protection (DSLP) Report
+            </h1>
+            <p className="text-[11px] font-bold mt-1 text-gray-600">
+              {ieee998.inputs.nominalVoltageKv} kV Outdoor Switchyard (IEEE Std 998-1996) &amp; Control Building Risk (IEC 62305-2/3)
+            </p>
+            <p className="text-[10px] italic mt-1 text-gray-600">
+              Mode: {ieee998.inputs.calculationMode} · Worst-case verification status: {results.overallWorstCaseVerification}
+            </p>
+          </div>
+          <div className="text-right text-[10px] uppercase font-bold text-gray-500">
+            GridIntel Substation Design <br/> {new Date().toLocaleDateString()}
+          </div>
+        </div>
+
+        <div className="space-y-5">
+          <div className="calc-block">
+            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
+              1. Outdoor Switchyard Rolling Sphere Summary (BIL = {ieee998.inputs.bil_kV} kV, H_eff = {ieee998.effectiveShieldHeight_m.toFixed(2)} m, k = {ieee998.kFactorUsed.toFixed(1)})
+            </h2>
+            <table className="pdf-table">
+              <thead>
+                <tr>
+                  <th>Target Conductor / Equipment</th>
+                  <th>Bundle</th>
+                  <th>Height A</th>
+                  <th>Rc (m)</th>
+                  <th>Zs (Ω)</th>
+                  <th>Is (kA)</th>
+                  <th>Strike Dist S (m)</th>
+                  <th>Max X = 2L (m)</th>
+                  <th>Actual X (m)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ieee998.targetResults.map((tr) => (
+                  <tr key={tr.target.id}>
+                    <td>{tr.target.name}</td>
+                    <td className="font-mono">{tr.target.nSubConductors}</td>
+                    <td className="font-mono">{tr.target.heightAboveFgl_m.toFixed(2)} m</td>
+                    <td className="font-mono">{tr.Rc_corona_m.toFixed(5)}</td>
+                    <td className="font-mono">{tr.Zs_ohm.toFixed(2)}</td>
+                    <td className="font-mono">{tr.Is_kA.toFixed(3)}</td>
+                    <td className="font-mono font-bold">{tr.S_strikeDistance_m.toFixed(2)}</td>
+                    <td className="font-mono font-bold">{tr.X_maxAllowableSpacing_m.toFixed(2)}</td>
+                    <td className="font-mono">{tr.target.actualShieldSpacing_m.toFixed(1)}</td>
+                    <td className="font-bold">{tr.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="calc-block">
+            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
+              2. Control Building Risk Assessment — {iec62305.inputs.buildingName}
+            </h2>
+            <table className="pdf-table">
+              <tbody>
+                <tr><td>Dimensions (L × W × H) / Collection Area AD</td><td className="font-mono">{iec62305.inputs.length_m} × {iec62305.inputs.width_m} × {iec62305.inputs.height_m} m / {iec62305.AD_m2.toFixed(2)} m²</td></tr>
+                <tr><td>Ground Flash Density NG / Dangerous Events ND</td><td className="font-mono">{iec62305.NG_perKm2Yr.toFixed(2)} /km²/yr / {iec62305.ND_perYr.toFixed(6)} /yr</td></tr>
+                <tr><td>Risk Components RA / RB / Total R1</td><td className="font-mono font-bold">{iec62305.RA.toExponential(4)} / {iec62305.RB.toExponential(4)} / {iec62305.R1_unprotected.toExponential(4)} (RT = {iec62305.inputs.tolerableRisk_RT.toExponential(1)})</td></tr>
+                <tr><td>Recommended LPS Class &amp; Down Conductors</td><td className="font-mono font-bold">Class {iec62305.appliedLpsClass} · {iec62305.minDownConductors} Nos. (Perimeter {iec62305.perimeter_m.toFixed(1)} m @ {iec62305.downConductorSpacing_m ?? "—"} m)</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

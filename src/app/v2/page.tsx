@@ -19,6 +19,18 @@ import { ContingencyCanvas } from "@/components/v2/ContingencyModule";
 import { ProjectManagerModule } from "@/components/v2/ProjectManagerModule";
 import { ConductorSizingCanvas, ConductorSizingInspector, getDefaultConductorSizingState, ConductorSizingState } from "@/components/v2/ConductorSizingModule";
 import { EarthmatCanvas, EarthmatInspector, getDefaultEarthmatInputs } from "@/components/v2/EarthmatModule";
+import { AirClearancesCanvas, AirClearancesInspector } from "@/components/v2/AirClearancesModule";
+import {
+  computeUnifiedAirClearances,
+  getDefaultAirClearancesInput,
+  type AirClearancesUnifiedInput,
+} from "@/lib/airClearancesEngine";
+import { LightningCanvas, LightningInspector } from "@/components/v2/LightningModule";
+import {
+  computeUnifiedLightningProtection,
+  getDefaultLightningInput,
+  type LightningUnifiedInput,
+} from "@/lib/lightningProtectionEngine";
 import type { EarthmatInput } from "@/lib/earthmatEngine";
 import type { ModuleId } from "@/components/v2/Sidebar";
 
@@ -40,7 +52,7 @@ import type { ProtectionInputs } from "@/lib/protectionEngine";
 
 import {
   Network, DollarSign, Shield,
-  Sparkles, FileText, History, Construction, ShieldAlert, FolderOpen, Scale, Compass
+  Sparkles, FileText, History, Construction, ShieldAlert, FolderOpen, Scale, Compass, Maximize2, CloudLightning
 } from "lucide-react";
 
 import { ProjectState } from "@/lib/workspaceTypes";
@@ -73,13 +85,15 @@ const MODULE_CONFIG: Record<string, { name: string; icon: React.ElementType; des
   ctsizing:    { name: "CT Sizing", icon: ShieldAlert, description: "Knee Point Voltage and Burden calculation as per IS 2705 / IEC 61869." },
   conductorsizing: { name: "Conductor Sizing", icon: Scale, description: "Continuous ampacity heat balance & short-circuit thermal withstand check." },
   earthmat:    { name: "Earthmat Design", icon: Compass, description: "Substation grounding grid & earthmat design calculation as per IEEE Std 80-2000 & CBIP 223." },
+  airclearances: { name: "Air Clearances & Insulation", icon: Maximize2, description: "Overhead & substation air clearances (BS EN 50341-1, IEEE 1427 & CEA Schedule-2)." },
+  lightning:     { name: "Lightning Protection (DSLP)", icon: CloudLightning, description: "IEEE 998 Rolling Sphere shielding & IEC 62305-2/3 building risk assessment." },
   ai:          { name: "AI Insights", icon: Sparkles, description: "AI-powered analysis recommendations across all modules." },
   report:      { name: "Engineering Report", icon: FileText, description: "Consolidated engineering report with calculation traces." },
   projects:    { name: "Projects & Cases", icon: FolderOpen, description: "Manage projects, studies, and cases." },
 };
 
 // Modules that have the Right Inspector panel
-const MODULES_WITH_INSPECTOR: ModuleId[] = ["scforces", "sagtension", "conductorsizing", "fault", "loadflow", "losses", "ctsizing", "protection", "earthmat"];
+const MODULES_WITH_INSPECTOR: ModuleId[] = ["scforces", "sagtension", "conductorsizing", "fault", "loadflow", "losses", "ctsizing", "protection", "earthmat", "airclearances", "lightning"];
 
 export default function V2Page() {
   // ─── Workspace State ───
@@ -164,6 +178,22 @@ export default function V2Page() {
     }
   }, [project.scInputs]);
   const sagResults = useMemo(() => computeSagTension(project.sagInputs), [project.sagInputs]);
+  const airClearancesInputs = useMemo(
+    () => project.airClearancesInputs ?? getDefaultAirClearancesInput("220kv"),
+    [project.airClearancesInputs]
+  );
+  const airClearancesResults = useMemo(
+    () => computeUnifiedAirClearances(airClearancesInputs),
+    [airClearancesInputs]
+  );
+  const lightningInputs = useMemo(
+    () => project.lightningInputs ?? getDefaultLightningInput("400kv_gilgel"),
+    [project.lightningInputs]
+  );
+  const lightningResults = useMemo(
+    () => computeUnifiedLightningProtection(lightningInputs),
+    [lightningInputs]
+  );
 
   // ─── Update helpers ───
   const updateFaultInputs = useCallback((partial: Partial<FaultInput>) => {
@@ -285,6 +315,57 @@ export default function V2Page() {
       "Updated Losses & ROI parameters"
     );
   }, [project, projectHistory]);
+
+  const updateAirClearancesInputs = useCallback((next: AirClearancesUnifiedInput) => {
+    projectHistory.setState(
+      { ...project, airClearancesInputs: next },
+      "Updated Air Clearances parameters"
+    );
+  }, [project, projectHistory]);
+
+  const updateLightningInputs = useCallback((next: LightningUnifiedInput) => {
+    projectHistory.setState(
+      { ...project, lightningInputs: next },
+      "Updated Lightning Protection (DSLP) parameters"
+    );
+  }, [project, projectHistory]);
+
+  const handleSyncBilToLightning = useCallback(() => {
+    const synced: LightningUnifiedInput = {
+      ...lightningInputs,
+      ieee998: {
+        ...lightningInputs.ieee998,
+        nominalVoltageKv: airClearancesInputs.ieee1427.nominalVoltageKv,
+        bil_kV: airClearancesInputs.ieee1427.selectedBIL_kV,
+      },
+    };
+    projectHistory.setState(
+      { ...project, lightningInputs: synced },
+      `Synced ${airClearancesInputs.ieee1427.nominalVoltageKv} kV / ${airClearancesInputs.ieee1427.selectedBIL_kV} kV BIL from Air Clearances`
+    );
+    projectHistory.commit("Synced BIL from Air Clearances to DSLP");
+  }, [lightningInputs, airClearancesInputs, project, projectHistory]);
+
+  const handleClearanceFeedToSC = useCallback((data: {
+    phaseToPhaseClearanceM: number;
+    voltageKv: number;
+    sourceLabel: string;
+  }) => {
+    projectHistory.setState(
+      {
+        ...project,
+        scInputs: {
+          ...project.scInputs,
+          clph: Number(data.phaseToPhaseClearanceM.toFixed(3)),
+          vsys: data.voltageKv * 1000,
+          aph: Math.max(project.scInputs.aph, Number(data.phaseToPhaseClearanceM.toFixed(2))),
+        },
+      },
+      `Linked Air Clearances → SC Forces (${data.sourceLabel})`
+    );
+    projectHistory.commit(`Linked Air Clearances → SC Forces (${data.sourceLabel})`);
+    setActiveModule("scforces");
+  }, [project, projectHistory, setActiveModule]);
 
   // ─── Cross-module data flow ───
   const isStaleFault = project.hasLinkedFault && project.faultLinkedValues && project.faultResults &&
@@ -517,7 +598,16 @@ export default function V2Page() {
           />
         );
       case "report":
-        return <ReportModule project={project} scResults={scResults} faultResults={project.faultResults} sagResults={sagResults} />;
+        return (
+          <ReportModule
+            project={project}
+            scResults={scResults}
+            faultResults={project.faultResults}
+            sagResults={sagResults}
+            airClearancesResults={airClearancesResults}
+            lightningResults={lightningResults}
+          />
+        );
       case "loadflow":
         return <LoadFlowCanvas buses={project.lfBuses} branches={project.lfBranches} result={project.lfResult} />;
       case "losses":
@@ -535,6 +625,22 @@ export default function V2Page() {
           <EarthmatCanvas
             inputs={earthmatInputs}
             onApplyOptimization={(partial) => setEarthmatInputs(prev => ({ ...prev, ...partial }))}
+          />
+        );
+      case "airclearances":
+        return (
+          <AirClearancesCanvas
+            inputs={airClearancesInputs}
+            onFeedToSCForces={handleClearanceFeedToSC}
+          />
+        );
+      case "lightning":
+        return (
+          <LightningCanvas
+            inputs={lightningInputs}
+            linkedBilKv={airClearancesInputs.ieee1427.selectedBIL_kV}
+            linkedVoltageKv={airClearancesInputs.ieee1427.nominalVoltageKv}
+            onSyncBilFromClearances={handleSyncBilToLightning}
           />
         );
       default: {
@@ -625,6 +731,20 @@ export default function V2Page() {
           <EarthmatInspector
             inputs={earthmatInputs}
             onUpdate={(partial) => setEarthmatInputs(prev => ({ ...prev, ...partial }))}
+          />
+        );
+      case "airclearances":
+        return (
+          <AirClearancesInspector
+            inputs={airClearancesInputs}
+            onUpdate={updateAirClearancesInputs}
+          />
+        );
+      case "lightning":
+        return (
+          <LightningInspector
+            inputs={lightningInputs}
+            onUpdate={updateLightningInputs}
           />
         );
       default:
