@@ -4,13 +4,13 @@ import { useState } from "react";
 import {
   Zap, BarChart3, DollarSign, Shield, Network, ShieldAlert, Activity,
   Cable, Sparkles, FileText, History, Home, Lock, Gauge, Scale, Compass,
-  ChevronDown, ChevronRight, PanelLeftClose, PanelLeft, Settings, FolderOpen, Maximize2, CloudLightning
+  ChevronDown, ChevronRight, PanelLeftClose, PanelLeft, Settings, FolderOpen, Maximize2, CloudLightning, Magnet
 } from "lucide-react";
 
 export type ModuleId =
   | "home" | "projects"
   | "fault" | "loadflow" | "losses" | "contingency" | "protection" | "ctsizing" | "earthmat" | "airclearances" | "lightning"
-  | "conductorsizing" | "sagtension" | "scforces"
+  | "conductorsizing" | "sagtension" | "scforces" | "reactorclearances"
   | "ai" | "report" | "history";
 
 interface NavItem {
@@ -49,9 +49,10 @@ const NAV_GROUPS: NavGroup[] = [
     accent: "teal",
     emoji: "🏗️",
     items: [
-      { id: "conductorsizing", label: "Conductor Sizing", icon: Scale },
-      { id: "sagtension",      label: "Sag-Tension",      icon: Cable },
-      { id: "scforces",        label: "SC Forces",        icon: Activity },
+      { id: "conductorsizing",   label: "Conductor Sizing",  icon: Scale },
+      { id: "sagtension",        label: "Sag-Tension",       icon: Cable },
+      { id: "scforces",          label: "SC Forces",         icon: Activity },
+      { id: "reactorclearances", label: "Air-Core Reactors", icon: Magnet },
     ],
   },
   {

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Search, ShieldAlert, Network, DollarSign, Shield, Cable, Activity,
   Sparkles, FileText, History, Home, Play, FileDown, Zap, Command,
-  FilePlus, Save, FolderOpen, Gauge, Scale, Maximize2, CloudLightning
+  FilePlus, Save, FolderOpen, Gauge, Scale, Maximize2, CloudLightning, Magnet
 } from "lucide-react";
 import type { ModuleId } from "@/components/v2/Sidebar";
 
@@ -46,6 +46,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onRunCalculation, 
     { id: "conductorsizing", label: "Conductor Sizing", description: "Continuous ampacity & SC withstand check", icon: Scale, category: "navigate", action: () => { onNavigate("conductorsizing"); onClose(); } },
     { id: "sagtension", label: "Sag-Tension", description: "IS 802 catenary calculation", icon: Cable, category: "navigate", action: () => { onNavigate("sagtension"); onClose(); } },
     { id: "scforces", label: "SC Forces", description: "IEC 60865-1 mechanical forces", icon: Activity, category: "navigate", action: () => { onNavigate("scforces"); onClose(); } },
+    { id: "reactorclearances", label: "Air-Core Reactors", description: "Magnetic clearances (MC1/MC2), eddy losses & support grounding", icon: Magnet, category: "navigate", action: () => { onNavigate("reactorclearances"); onClose(); } },
     { id: "ai", label: "AI Insights", description: "AI-powered recommendations", icon: Sparkles, category: "navigate", action: () => { onNavigate("ai"); onClose(); } },
     { id: "report", label: "Report", description: "Engineering report generation", icon: FileText, category: "navigate", action: () => { onNavigate("report"); onClose(); } },
     { id: "history", label: "History", description: "Revision tracking", icon: History, category: "navigate", action: () => { onNavigate("history"); onClose(); } },

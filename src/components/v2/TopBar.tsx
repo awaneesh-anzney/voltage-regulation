@@ -22,6 +22,7 @@ const MODULE_BREADCRUMBS: Record<ModuleId, { domain: string; domainEmoji: string
   conductorsizing: { domain: "Mechanical", domainEmoji: "🏗️", label: "Conductor Sizing" },
   sagtension:  { domain: "Mechanical", domainEmoji: "🏗️", label: "Sag-Tension" },
   scforces:    { domain: "Mechanical", domainEmoji: "🏗️", label: "SC Forces" },
+  reactorclearances: { domain: "Mechanical", domainEmoji: "🏗️", label: "Air-Core Reactors" },
   ai:          { domain: "Output", domainEmoji: "📊", label: "AI Insights" },
   report:      { domain: "Output", domainEmoji: "📊", label: "Report" },
   history:     { domain: "Output", domainEmoji: "📊", label: "History" },

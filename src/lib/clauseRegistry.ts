@@ -22,6 +22,11 @@ import {
   LIGHTNING_PROTECTION_CLAUSE_META,
   type LightningProtectionClauseId,
 } from "./registries/lightningProtectionRegistry";
+import {
+  REACTOR_CLEARANCES_REGISTRY,
+  REACTOR_CLEARANCES_CLAUSE_META,
+  type ReactorClearancesClauseId,
+} from "./registries/reactorClearancesRegistry";
 import type { VerificationTag } from "./types/verification";
 
 export const CLAUSE_REGISTRY = {
@@ -57,6 +62,8 @@ export {
   AIR_CLEARANCES_CLAUSE_META,
   LIGHTNING_PROTECTION_REGISTRY,
   LIGHTNING_PROTECTION_CLAUSE_META,
+  REACTOR_CLEARANCES_REGISTRY,
+  REACTOR_CLEARANCES_CLAUSE_META,
 };
 
 export type ClauseId =
@@ -64,7 +71,8 @@ export type ClauseId =
   | (typeof FAULT_SOLVER_REGISTRY)[keyof typeof FAULT_SOLVER_REGISTRY]
   | (typeof SAG_TENSION_REGISTRY)[keyof typeof SAG_TENSION_REGISTRY]
   | AirClearancesClauseId
-  | LightningProtectionClauseId;
+  | LightningProtectionClauseId
+  | ReactorClearancesClauseId;
 
 /**
  * Resolves the VerificationTag for any ClauseId across all registries.
@@ -75,6 +83,9 @@ export function getClauseVerificationTag(clauseId: ClauseId | string): Verificat
   }
   if (clauseId in LIGHTNING_PROTECTION_CLAUSE_META) {
     return LIGHTNING_PROTECTION_CLAUSE_META[clauseId as LightningProtectionClauseId].verification;
+  }
+  if (clauseId in REACTOR_CLEARANCES_CLAUSE_META) {
+    return REACTOR_CLEARANCES_CLAUSE_META[clauseId as ReactorClearancesClauseId].verification;
   }
   if (clauseId.endsWith("_VERIFIED")) return "VERIFIED";
   if (clauseId.endsWith("_ANALYTICAL_DERIVATION")) return "ANALYTICAL_DERIVATION";
@@ -94,6 +105,10 @@ export function formatClauseDisplay(clauseId: ClauseId | string): string {
     const meta = LIGHTNING_PROTECTION_CLAUSE_META[clauseId as LightningProtectionClauseId];
     return `${meta.standard} — ${meta.reference}`;
   }
+  if (clauseId in REACTOR_CLEARANCES_CLAUSE_META) {
+    const meta = REACTOR_CLEARANCES_CLAUSE_META[clauseId as ReactorClearancesClauseId];
+    return `${meta.standard} — ${meta.reference}`;
+  }
 
   // Determine the human-readable standard name from the prefix
   const standardName = clauseId.startsWith("IS802") ? "IS 802:2015"
@@ -106,6 +121,8 @@ export function formatClauseDisplay(clauseId: ClauseId | string): string {
     : clauseId.startsWith("IEEE1427") ? "IEEE Std 1427"
     : clauseId.startsWith("IEEE998") ? "IEEE Std 998"
     : clauseId.startsWith("IEC62305") ? "IEC 62305"
+    : clauseId.startsWith("IEEEC5716") ? "IEEE C57.16"
+    : clauseId.startsWith("TRENCH") ? "Trench Air-Core Reactor Paper"
     : clauseId.startsWith("IEC60071") ? "IEC 60071-2"
     : clauseId.startsWith("HILEMAN") ? "Hileman (1999)"
     : null;

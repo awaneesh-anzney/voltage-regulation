@@ -31,6 +31,12 @@ import {
   getDefaultLightningInput,
   type LightningUnifiedInput,
 } from "@/lib/lightningProtectionEngine";
+import { ReactorClearanceCanvas, ReactorClearanceInspector } from "@/components/v2/ReactorClearanceModule";
+import {
+  computeReactorClearances,
+  getDefaultReactorInput,
+  type ReactorClearanceInput,
+} from "@/lib/reactorClearanceEngine";
 import type { EarthmatInput } from "@/lib/earthmatEngine";
 import type { ModuleId } from "@/components/v2/Sidebar";
 
@@ -52,7 +58,7 @@ import type { ProtectionInputs } from "@/lib/protectionEngine";
 
 import {
   Network, DollarSign, Shield,
-  Sparkles, FileText, History, Construction, ShieldAlert, FolderOpen, Scale, Compass, Maximize2, CloudLightning
+  Sparkles, FileText, History, Construction, ShieldAlert, FolderOpen, Scale, Compass, Maximize2, CloudLightning, Magnet
 } from "lucide-react";
 
 import { ProjectState } from "@/lib/workspaceTypes";
@@ -87,13 +93,14 @@ const MODULE_CONFIG: Record<string, { name: string; icon: React.ElementType; des
   earthmat:    { name: "Earthmat Design", icon: Compass, description: "Substation grounding grid & earthmat design calculation as per IEEE Std 80-2000 & CBIP 223." },
   airclearances: { name: "Air Clearances & Insulation", icon: Maximize2, description: "Overhead & substation air clearances (BS EN 50341-1, IEEE 1427 & CEA Schedule-2)." },
   lightning:     { name: "Lightning Protection (DSLP)", icon: CloudLightning, description: "IEEE 998 Rolling Sphere shielding & IEC 62305-2/3 building risk assessment." },
+  reactorclearances: { name: "Air-Core Reactors", icon: Magnet, description: "Magnetic clearances (MC1/MC2), thin-plate eddy losses, lead ampacity & support grounding." },
   ai:          { name: "AI Insights", icon: Sparkles, description: "AI-powered analysis recommendations across all modules." },
   report:      { name: "Engineering Report", icon: FileText, description: "Consolidated engineering report with calculation traces." },
   projects:    { name: "Projects & Cases", icon: FolderOpen, description: "Manage projects, studies, and cases." },
 };
 
 // Modules that have the Right Inspector panel
-const MODULES_WITH_INSPECTOR: ModuleId[] = ["scforces", "sagtension", "conductorsizing", "fault", "loadflow", "losses", "ctsizing", "protection", "earthmat", "airclearances", "lightning"];
+const MODULES_WITH_INSPECTOR: ModuleId[] = ["scforces", "sagtension", "conductorsizing", "fault", "loadflow", "losses", "ctsizing", "protection", "earthmat", "airclearances", "lightning", "reactorclearances"];
 
 export default function V2Page() {
   // ─── Workspace State ───
@@ -193,6 +200,14 @@ export default function V2Page() {
   const lightningResults = useMemo(
     () => computeUnifiedLightningProtection(lightningInputs),
     [lightningInputs]
+  );
+  const reactorInputs = useMemo(
+    () => project.reactorInputs ?? getDefaultReactorInput("400kv_shunt"),
+    [project.reactorInputs]
+  );
+  const reactorResults = useMemo(
+    () => computeReactorClearances(reactorInputs),
+    [reactorInputs]
   );
 
   // ─── Update helpers ───
@@ -327,6 +342,13 @@ export default function V2Page() {
     projectHistory.setState(
       { ...project, lightningInputs: next },
       "Updated Lightning Protection (DSLP) parameters"
+    );
+  }, [project, projectHistory]);
+
+  const updateReactorInputs = useCallback((next: ReactorClearanceInput) => {
+    projectHistory.setState(
+      { ...project, reactorInputs: next },
+      "Updated Air-Core Reactor parameters"
     );
   }, [project, projectHistory]);
 
@@ -606,6 +628,7 @@ export default function V2Page() {
             sagResults={sagResults}
             airClearancesResults={airClearancesResults}
             lightningResults={lightningResults}
+            reactorResults={reactorResults}
           />
         );
       case "loadflow":
@@ -641,6 +664,13 @@ export default function V2Page() {
             linkedBilKv={airClearancesInputs.ieee1427.selectedBIL_kV}
             linkedVoltageKv={airClearancesInputs.ieee1427.nominalVoltageKv}
             onSyncBilFromClearances={handleSyncBilToLightning}
+          />
+        );
+      case "reactorclearances":
+        return (
+          <ReactorClearanceCanvas
+            inputs={reactorInputs}
+            result={reactorResults}
           />
         );
       default: {
@@ -745,6 +775,13 @@ export default function V2Page() {
           <LightningInspector
             inputs={lightningInputs}
             onUpdate={updateLightningInputs}
+          />
+        );
+      case "reactorclearances":
+        return (
+          <ReactorClearanceInspector
+            inputs={reactorInputs}
+            onUpdate={updateReactorInputs}
           />
         );
       default:

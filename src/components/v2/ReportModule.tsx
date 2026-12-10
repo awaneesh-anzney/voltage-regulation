@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileText, FileSpreadsheet, FileJson, Activity, ShieldAlert, Cable, Database, Maximize2, CloudLightning } from "lucide-react";
+import { Download, FileText, FileSpreadsheet, FileJson, Activity, ShieldAlert, Cable, Database, Maximize2, CloudLightning, Magnet } from "lucide-react";
 import type { SCInputs, SCResults } from "@/lib/scForcesEngine";
 import type { FaultInput, FaultResults } from "@/lib/faultSolver";
 import type { SagTensionInputs, SagTensionResults } from "@/lib/sagTensionEngine";
 import type { AirClearancesUnifiedResult } from "@/lib/airClearancesEngine";
 import type { LightningUnifiedResult } from "@/lib/lightningProtectionEngine";
+import type { ReactorClearanceResult } from "@/lib/reactorClearanceEngine";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 
@@ -17,10 +18,11 @@ interface ReportModuleProps {
   sagResults: SagTensionResults | null;
   airClearancesResults?: AirClearancesUnifiedResult | null;
   lightningResults?: LightningUnifiedResult | null;
+  reactorResults?: ReactorClearanceResult | null;
 }
 
-export function ReportModule({ project, scResults, faultResults, sagResults, airClearancesResults, lightningResults }: ReportModuleProps) {
-  const [activeReport, setActiveReport] = useState<"dashboard" | "scforces" | "fault" | "sagtension" | "airclearances" | "lightning">("dashboard");
+export function ReportModule({ project, scResults, faultResults, sagResults, airClearancesResults, lightningResults, reactorResults }: ReportModuleProps) {
+  const [activeReport, setActiveReport] = useState<"dashboard" | "scforces" | "fault" | "sagtension" | "airclearances" | "lightning" | "reactorclearances">("dashboard");
 
   const handleExportJSON = () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(project, null, 2));
@@ -87,6 +89,17 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
     }
   };
 
+  const handlePrintReactor = () => {
+    if (reactorResults) {
+      setActiveReport("reactorclearances");
+      setTimeout(() => {
+        window.print();
+      }, 500);
+    } else {
+      alert("No Air-Core Reactor results available to print.");
+    }
+  };
+
   if (activeReport === "scforces" && scResults) {
     return <SCForcesReportTemplate inputs={project.scInputs} results={scResults} onBack={() => setActiveReport("dashboard")} />;
   }
@@ -101,6 +114,9 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
   }
   if (activeReport === "lightning" && lightningResults) {
     return <LightningReportTemplate results={lightningResults} onBack={() => setActiveReport("dashboard")} />;
+  }
+  if (activeReport === "reactorclearances" && reactorResults) {
+    return <ReactorReportTemplate results={reactorResults} onBack={() => setActiveReport("dashboard")} />;
   }
 
   return (
@@ -264,6 +280,32 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
           >
             <FileText className="w-4 h-4" />
             {lightningResults ? "Generate & Print PDF" : "Missing Calculations"}
+          </button>
+        </div>
+
+        {/* Air-Core Reactors Report */}
+        <div className="bg-card border border-border rounded-2xl p-5 flex flex-col">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-teal-500/10 border border-teal-500/30 flex items-center justify-center shrink-0">
+                <Magnet className="w-5 h-5 text-teal-500" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Air-Core Reactors</h3>
+                <p className="text-[11px] text-muted-foreground">A4 PDF Report</p>
+              </div>
+            </div>
+          </div>
+          <p className="text-[12px] text-muted-foreground/80 flex-1 mb-6">
+            Magnetic Clearances (MC1 / MC2), Thin-Plate Eddy Losses, Terminal Heat-Sink Sizing &amp; Support Grounding Audit.
+          </p>
+          <button
+            onClick={handlePrintReactor}
+            disabled={!reactorResults}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 text-white font-bold text-[13px] hover:bg-teal-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <FileText className="w-4 h-4" />
+            {reactorResults ? "Generate & Print PDF" : "Missing Calculations"}
           </button>
         </div>
       </div>
@@ -1387,6 +1429,92 @@ function LightningReportTemplate({
                 <tr><td>Ground Flash Density NG / Dangerous Events ND</td><td className="font-mono">{iec62305.NG_perKm2Yr.toFixed(2)} /km²/yr / {iec62305.ND_perYr.toFixed(6)} /yr</td></tr>
                 <tr><td>Risk Components RA / RB / Total R1</td><td className="font-mono font-bold">{iec62305.RA.toExponential(4)} / {iec62305.RB.toExponential(4)} / {iec62305.R1_unprotected.toExponential(4)} (RT = {iec62305.inputs.tolerableRisk_RT.toExponential(1)})</td></tr>
                 <tr><td>Recommended LPS Class &amp; Down Conductors</td><td className="font-mono font-bold">Class {iec62305.appliedLpsClass} · {iec62305.minDownConductors} Nos. (Perimeter {iec62305.perimeter_m.toFixed(1)} m @ {iec62305.downConductorSpacing_m ?? "—"} m)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Air-Core Reactors PDF Print Template ───
+function ReactorReportTemplate({
+  results,
+  onBack,
+}: {
+  results: ReactorClearanceResult;
+  onBack: () => void;
+}) {
+  const { inputs, clearances, strayField, eddyLoss, loopCurrent, connection, grounding } = results;
+  return (
+    <div className="w-full h-full relative">
+      <div className="absolute top-4 right-4 flex items-center gap-3 print:hidden z-10">
+        <button onClick={onBack} className="px-4 py-2 rounded-lg bg-card border border-border text-[12px] font-bold text-foreground hover:bg-accent transition-colors">
+          Back to Dashboard
+        </button>
+        <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-teal-600 text-[12px] font-bold text-white hover:bg-teal-700 transition-colors">
+          Print PDF Again
+        </button>
+      </div>
+
+      <style dangerouslySetInnerHTML={{__html: `
+        @media print {
+          body * { visibility: hidden; }
+          #report-print-area, #report-print-area * { visibility: visible; }
+          #report-print-area { position: relative !important; left: 0; top: 0; width: 100%; background: white !important; color: black !important; }
+          html, body, main, section, div { height: auto !important; min-height: auto !important; max-height: none !important; overflow: visible !important; }
+          @page { size: A4 landscape; margin: 12mm 15mm; }
+          .pdf-table, .calc-block { break-inside: avoid; page-break-inside: avoid; }
+          .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+          .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 4px 6px; text-align: left; font-size: 11px; }
+          .pdf-table th { background: #f0f0f0; font-weight: bold; }
+        }
+      `}} />
+
+      <div id="report-print-area" className="w-full bg-white text-black min-h-screen font-sans text-[13px] leading-tight print:block p-6">
+        <div className="flex justify-between items-end border-b-2 border-black pb-2 mb-6">
+          <div>
+            <h1 className="text-2xl font-black uppercase tracking-tight m-0 p-0 leading-none">
+              Air-Core Reactor Clearances, Eddy Losses &amp; Grounding Report
+            </h1>
+            <p className="text-[11px] font-bold mt-1 text-gray-600">
+              {inputs.nominalVoltageKv} kV · {inputs.frequency_Hz} Hz · {inputs.ratedCurrent_A} A · OD {inputs.outerDiameter_m} m / ID {inputs.innerDiameter_m} m / Lw {inputs.windingLength_m} m
+            </p>
+            <p className="text-[10px] italic mt-1 text-gray-600">
+              Mode: {inputs.calculationMode} · Overall Status: {results.overallStatus} · Worst-case verification status: {results.worstCaseVerification}
+            </p>
+          </div>
+          <div className="text-right text-[10px] uppercase font-bold text-gray-500">
+            GridIntel Substation Design <br/> {new Date().toLocaleDateString()}
+          </div>
+        </div>
+
+        <div className="space-y-5">
+          <div className="calc-block">
+            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
+              1. Magnetic, Ventilation &amp; Electrical Clearances
+            </h2>
+            <table className="pdf-table">
+              <tbody>
+                <tr><td>MC1 Open Metallic Parts / MC2 Closed Loops</td><td className="font-mono font-bold">{clearances.MC1_m.toFixed(2)} m / {clearances.MC2_m.toFixed(2)} m</td></tr>
+                <tr><td>Ventilation Clearance (1.5T) / CEA P-G Electrical</td><td className="font-mono">{clearances.ventilation_1_5T_m.toFixed(2)} m / {clearances.electricalPg_m.toFixed(2)} m</td></tr>
+                <tr><td>Governing Radial Loop Requirement / Provided</td><td className="font-mono font-bold">{clearances.governingRadialLoop_m.toFixed(2)} m ({clearances.governingDriver}) / {inputs.actualRadialLoop_m.toFixed(2)} m ({clearances.radialLoopOk ? "PASS" : "FAIL"})</td></tr>
+                <tr><td>Personnel Base Live-Part Elevation</td><td className="font-mono">{inputs.baseInsulatorBottomHeight_m.toFixed(2)} m ({inputs.isFenced ? "Fenced" : clearances.personnelElevationOk ? "PASS >= 2.60 m" : "FAIL < 2.60 m"})</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="calc-block">
+            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
+              2. Stray Flux, Eddy Losses &amp; Connection / Grounding Audit
+            </h2>
+            <table className="pdf-table">
+              <tbody>
+                <tr><td>Stray Flux Density |B| @ Query / Dipole Guard</td><td className="font-mono">{strayField.B_rms_mT.toFixed(2)} mT rms ({strayField.dipoleValidityStatus})</td></tr>
+                <tr><td>Skin Depth δ / Specific Eddy Loss p</td><td className="font-mono">{eddyLoss.skinDepth_mm.toFixed(2)} mm / {eddyLoss.specificEddyLoss_W_m.toFixed(1)} W/m</td></tr>
+                <tr><td>Closed-Loop Induced Current / 2f Vibration</td><td className="font-mono">{loopCurrent.effectiveCurrentForSelectedRouting_A_rms.toFixed(1)} A rms / {loopCurrent.mechanicalVibrationFreq_Hz} Hz</td></tr>
+                <tr><td>Terminal Limit / Heat-Sink Ampacity / Support &amp; Rebar</td><td className="font-mono">{connection.terminalMaxTemp_C}°C max · Heat-Sink: {connection.isAmpacityHeatSinkOk ? "PASS" : "FAIL"} · Grounding Checklist: {grounding.overallChecklistPass ? "PASS" : "ACTION REQUIRED"}</td></tr>
               </tbody>
             </table>
           </div>

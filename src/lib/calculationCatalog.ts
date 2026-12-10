@@ -10,6 +10,11 @@ import {
   LIGHTNING_PROTECTION_REGISTRY,
   type LightningProtectionClauseId,
 } from "./registries/lightningProtectionRegistry";
+import {
+  REACTOR_CLEARANCES_CLAUSE_META,
+  REACTOR_CLEARANCES_REGISTRY,
+  type ReactorClearancesClauseId,
+} from "./registries/reactorClearancesRegistry";
 import { CLAUSE_REGISTRY, getClauseVerificationTag } from "./clauseRegistry";
 import { FAULT_SOLVER_REGISTRY } from "./registries/faultSolverRegistry";
 import { SAG_TENSION_REGISTRY } from "./registries/sagTensionRegistry";
@@ -30,6 +35,10 @@ const AIR_CLEARANCES_TAGS: VerificationTag[] = Object.values(AIR_CLEARANCES_CLAU
 );
 
 const LIGHTNING_TAGS: VerificationTag[] = Object.values(LIGHTNING_PROTECTION_CLAUSE_META).map(
+  (m) => m.verification
+);
+
+const REACTOR_TAGS: VerificationTag[] = Object.values(REACTOR_CLEARANCES_CLAUSE_META).map(
   (m) => m.verification
 );
 
@@ -164,6 +173,17 @@ export const CALCULATION_CATALOG: CalculationCatalogEntry[] = [
     clauseTags: SC_FORCES_TAGS,
     overallVerification: deriveWorstCaseVerification(SC_FORCES_TAGS),
   },
+  {
+    id: "reactorclearances",
+    title: "Reactor Clearances",
+    domain: "Mechanical",
+    standards: ["Trench Paper (Caverly et al.)", "IEEE C57.16-2011", "IEC 60076-6"],
+    description:
+      "Air-core reactor stray magnetic fields, MC1/MC2 clearances, eddy losses, closed-loop currents, heat-sink sizing & support grounding.",
+    clauseTags: REACTOR_TAGS,
+    overallVerification: deriveWorstCaseVerification(REACTOR_TAGS),
+    phase: 3,
+  },
 ];
 
 /**
@@ -182,8 +202,16 @@ export function deriveRuntimeLightningVerification(clauseIds: LightningProtectio
   return deriveWorstCaseVerification(tags);
 }
 
+/**
+ * Derives the runtime worst-case verification tag for active Reactor Clearances clause IDs.
+ */
+export function deriveRuntimeReactorVerification(clauseIds: ReactorClearancesClauseId[]): VerificationTag {
+  const tags = clauseIds.map((id) => REACTOR_CLEARANCES_CLAUSE_META[id]?.verification ?? "NOT_YET_ASSESSED");
+  return deriveWorstCaseVerification(tags);
+}
+
 export function getCatalogEntry(id: ModuleId): CalculationCatalogEntry | undefined {
   return CALCULATION_CATALOG.find((entry) => entry.id === id);
 }
 
-export { AIR_CLEARANCES_REGISTRY, LIGHTNING_PROTECTION_REGISTRY };
+export { AIR_CLEARANCES_REGISTRY, LIGHTNING_PROTECTION_REGISTRY, REACTOR_CLEARANCES_REGISTRY };

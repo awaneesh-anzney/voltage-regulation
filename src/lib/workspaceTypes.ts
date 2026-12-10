@@ -8,6 +8,7 @@ import { CTSizingInputs, getDefaultCTSizingInputs } from "@/lib/ctSizingEngine";
 import { ProtectionInputs, getDefaultProtectionInputs } from "@/lib/protectionEngine";
 import { AirClearancesUnifiedInput, getDefaultAirClearancesInput } from "@/lib/airClearancesEngine";
 import { LightningUnifiedInput, getDefaultLightningInput } from "@/lib/lightningProtectionEngine";
+import { ReactorClearanceInput, getDefaultReactorInput } from "@/lib/reactorClearanceEngine";
 
 export interface ProjectState {
   projectName: string;
@@ -24,6 +25,7 @@ export interface ProjectState {
   protectionInputs: ProtectionInputs;
   airClearancesInputs?: AirClearancesUnifiedInput;
   lightningInputs?: LightningUnifiedInput;
+  reactorInputs?: ReactorClearanceInput;
   hasLinkedFault: boolean;
   hasLinkedSag: boolean;
   faultLinkedValues: { ik3: number; xr: number } | null;
@@ -89,6 +91,7 @@ export function getInitialProjectState(projectName: string = "Riyadh North 220kV
     protectionInputs: getDefaultProtectionInputs(),
     airClearancesInputs: getDefaultAirClearancesInput("220kv"),
     lightningInputs: getDefaultLightningInput("400kv_gilgel"),
+    reactorInputs: getDefaultReactorInput("400kv_shunt"),
     hasLinkedFault: false,
     hasLinkedSag: false,
     faultLinkedValues: null,
