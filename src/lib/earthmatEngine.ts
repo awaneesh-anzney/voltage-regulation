@@ -373,6 +373,7 @@ export interface EarthmatInput {
   // --- Phase 4 Standard & Surface Library ---
   standardMode?: EarthmatStandardMode; // Default "legacy_compat" when omitted; UI sets "ieee80_2000"
   surfaceMaterialKey?: string;         // Optional Table-7 surface preset key
+  bodyWeight?: 50 | 70;                // Selected IEEE 80 body weight criteria (default 70 kg)
 
   // --- Phase 4 Sequence Fault & HV->LV Transformer Transfer (Section C.1) ---
   faultSource?: EarthmatSequenceFaultInput;
@@ -546,16 +547,20 @@ export interface RodScenarioSummary {
 }
 
 export interface SafetyVerdict {
+  bodyWeight: 50 | 70;
   touchSafe50: boolean;
   touchSafe70: boolean;
   stepSafe50: boolean;
   stepSafe70: boolean;
   overallSafe50: boolean;
   overallSafe70: boolean;
+  overallSafe: boolean;
   touchMargin50: number;
   touchMargin70: number;
   stepMargin50: number;
   stepMargin70: number;
+  touchMargin: number;
+  stepMargin: number;
   summaryStatus: "SAFE" | "NOT_SAFE";
   reasons: string[];
   warnings: string[];
@@ -569,8 +574,11 @@ export interface OptimizationRecommendation {
     Rg: number;
     Em: number;
     Es: number;
+    bodyWeight?: 50 | 70;
     touchMargin70: number;
     isSafe70: boolean;
+    touchMarginForWeight: number;
+    isSafeForWeight: boolean;
   };
 }
 
@@ -758,6 +766,7 @@ export function getEarthmatPreset(
     return {
       standardMode: "ieee80_2000",
       reproductionMode: isRepro,
+      bodyWeight: preset === "ieee80_excel_50kg" ? 50 : 70,
       surfaceMaterialKey: "WASHED_GRANITE_NO4",
       Vs: 220.0,
       Isc: 40.0,
@@ -868,6 +877,7 @@ export function getEarthmatPreset(
       ...cleanSubstationReset,
       standardMode: "ieee80_2000",
       reproductionMode: false,
+      bodyWeight: 70,
       surfaceMaterialKey: "WASHED_LIMESTONE",
       Vs: 132.0,
       Isc: 31.5,
@@ -903,6 +913,7 @@ export function getEarthmatPreset(
       ...cleanSubstationReset,
       standardMode: "ieee80_2000",
       reproductionMode: false,
+      bodyWeight: 70,
       surfaceMaterialKey: "WASHED_GRANITE_NO4",
       Vs: 220.0,
       Isc: 40.0,
@@ -938,6 +949,7 @@ export function getEarthmatPreset(
       ...cleanSubstationReset,
       standardMode: "ieee80_2000",
       reproductionMode: false,
+      bodyWeight: 70,
       surfaceMaterialKey: "WASHED_GRANITE_NO3",
       Vs: 400.0,
       Isc: 50.0,
@@ -973,6 +985,7 @@ export function getEarthmatPreset(
     ...cleanSubstationReset,
     standardMode: "ieee80_2000",
     reproductionMode: false,
+    bodyWeight: 70,
     surfaceMaterialKey: "WASHED_LIMESTONE",
     Vs: 33.0,
     Isc: 25.76,
@@ -1397,27 +1410,36 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
     stepSafe70: Es_withRod <= Estep70,
   };
 
-  // --- STEP 9: Safety Verdict ---
+  // --- STEP 9: Safety Verdict (driven by active bodyWeight: 50 kg or 70 kg) ---
+  const activeBodyWeight: 50 | 70 = input.bodyWeight === 50 ? 50 : 70;
   const touchSafe50 = Em <= Etouch50;
   const touchSafe70 = Em <= Etouch70;
   const stepSafe50 = Es <= Estep50;
   const stepSafe70 = Es <= Estep70;
   const overallSafe50 = touchSafe50 && stepSafe50 && isConductorSafe;
   const overallSafe70 = touchSafe70 && stepSafe70 && isConductorSafe;
+  const overallSafe = activeBodyWeight === 50 ? overallSafe50 : overallSafe70;
 
   const touchMargin50 = Etouch50 - Em;
   const touchMargin70 = Etouch70 - Em;
   const stepMargin50 = Estep50 - Es;
   const stepMargin70 = Estep70 - Es;
 
-  if (!touchSafe70) {
+  const activeTouchSafe = activeBodyWeight === 50 ? touchSafe50 : touchSafe70;
+  const activeStepSafe = activeBodyWeight === 50 ? stepSafe50 : stepSafe70;
+  const activeTouchLimit = activeBodyWeight === 50 ? Etouch50 : Etouch70;
+  const activeStepLimit = activeBodyWeight === 50 ? Estep50 : Estep70;
+  const touchMargin = activeBodyWeight === 50 ? touchMargin50 : touchMargin70;
+  const stepMargin = activeBodyWeight === 50 ? stepMargin50 : stepMargin70;
+
+  if (!activeTouchSafe) {
     reasons.push(
-      `Mesh potential Em (${Em.toFixed(1)} V) exceeds tolerable touch voltage Etouch70 (${Etouch70.toFixed(1)} V) by ${Math.abs(touchMargin70).toFixed(1)} V.`
+      `Mesh potential Em (${Em.toFixed(1)} V) exceeds tolerable touch voltage Etouch${activeBodyWeight} (${activeTouchLimit.toFixed(1)} V, ${activeBodyWeight} kg) by ${Math.abs(touchMargin).toFixed(1)} V.`
     );
   }
-  if (!stepSafe70) {
+  if (!activeStepSafe) {
     reasons.push(
-      `Step potential Es (${Es.toFixed(1)} V) exceeds tolerable step voltage Estep70 (${Estep70.toFixed(1)} V) by ${Math.abs(stepMargin70).toFixed(1)} V.`
+      `Step potential Es (${Es.toFixed(1)} V) exceeds tolerable step voltage Estep${activeBodyWeight} (${activeStepLimit.toFixed(1)} V, ${activeBodyWeight} kg) by ${Math.abs(stepMargin).toFixed(1)} V.`
     );
   }
 
@@ -1427,9 +1449,10 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
 
   // --- Auto-Optimization Suggestions (Step 11) ---
   const recommendations: OptimizationRecommendation[] = [];
-  if (!overallSafe70 && !input.skipOptimization) {
+  if (!overallSafe && !input.skipOptimization) {
     const rods40Input: EarthmatInput = {
       ...input,
+      bodyWeight: activeBodyWeight,
       Neb: Math.max(40, recommendedPerimeterRods),
       Leb: 3.0,
       skipOptimization: true,
@@ -1449,13 +1472,17 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
         Rg: rods40Result.step5.Rg,
         Em: rods40Result.step8.Em,
         Es: rods40Result.step8.Es,
+        bodyWeight: activeBodyWeight,
         touchMargin70: rods40Result.verdict.touchMargin70,
         isSafe70: rods40Result.verdict.overallSafe70,
+        touchMarginForWeight: rods40Result.verdict.touchMargin,
+        isSafeForWeight: rods40Result.verdict.overallSafe,
       },
     });
 
     const d5Input: EarthmatInput = {
       ...input,
+      bodyWeight: activeBodyWeight,
       D: Math.min(5.0, D * 0.7),
       LcOverride_m: undefined,
       skipOptimization: true,
@@ -1475,13 +1502,17 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
         Rg: d5Result.step5.Rg,
         Em: d5Result.step8.Em,
         Es: d5Result.step8.Es,
+        bodyWeight: activeBodyWeight,
         touchMargin70: d5Result.verdict.touchMargin70,
         isSafe70: d5Result.verdict.overallSafe70,
+        touchMarginForWeight: d5Result.verdict.touchMargin,
+        isSafeForWeight: d5Result.verdict.overallSafe,
       },
     });
 
     const combinedInput: EarthmatInput = {
       ...input,
+      bodyWeight: activeBodyWeight,
       D: Math.min(5.0, D * 0.7),
       LcOverride_m: undefined,
       Neb: 20,
@@ -1503,8 +1534,11 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
         Rg: combinedResult.step5.Rg,
         Em: combinedResult.step8.Em,
         Es: combinedResult.step8.Es,
+        bodyWeight: activeBodyWeight,
         touchMargin70: combinedResult.verdict.touchMargin70,
         isSafe70: combinedResult.verdict.overallSafe70,
+        touchMarginForWeight: combinedResult.verdict.touchMargin,
+        isSafeForWeight: combinedResult.verdict.overallSafe,
       },
     });
   }
@@ -1542,10 +1576,10 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       verification: EARTHMAT_CLAUSE_META[EARTHMAT_REGISTRY.earthmatReflectionCs].verification,
     },
     {
-      key: "etouch70",
-      name: "Tolerable Touch Voltage (70 kg / 50 kg)",
-      symbol: "E_touch70",
-      value: Number(Etouch70.toFixed(2)),
+      key: `etouch${activeBodyWeight}`,
+      name: `Tolerable Touch Voltage (${activeBodyWeight} kg criteria)`,
+      symbol: `E_touch${activeBodyWeight}`,
+      value: Number(activeTouchLimit.toFixed(2)),
       applicable: true,
       unit: "V",
       clauseRef: EARTHMAT_REGISTRY.earthmatTolerableStepTouch,
@@ -1694,17 +1728,21 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       withRods: withRodsSummary,
     },
     verdict: {
+      bodyWeight: activeBodyWeight,
       touchSafe50,
       touchSafe70,
       stepSafe50,
       stepSafe70,
       overallSafe50,
       overallSafe70,
+      overallSafe,
       touchMargin50,
       touchMargin70,
       stepMargin50,
       stepMargin70,
-      summaryStatus: overallSafe70 ? "SAFE" : "NOT_SAFE",
+      touchMargin,
+      stepMargin,
+      summaryStatus: overallSafe ? "SAFE" : "NOT_SAFE",
       reasons,
       warnings,
     },

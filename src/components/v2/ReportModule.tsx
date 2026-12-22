@@ -1612,7 +1612,7 @@ function EarthmatReportTemplate({
               {inputs.Vs} kV Switchyard ({inputs.L} m × {inputs.B} m, A = {step4.A_area} m²) · Soil ρ = {inputs.rho} Ω·m · Surface ρs = {inputs.rho_s} Ω·m (Hs = {inputs.Hs} m)
             </p>
             <p className="text-[10px] italic mt-1 text-gray-600">
-              Mode: {inputs.reproductionMode ? "PDF Reproduction" : "Rigorous Physics"} · Material DB: {step2.materialTableUsed} · Worst-case verification: {results.worstCaseVerification}
+              Mode: {inputs.reproductionMode ? "PDF Reproduction" : "Rigorous Physics"} · Body Weight: {verdict.bodyWeight} kg · Material DB: {step2.materialTableUsed} · Worst-case verification: {results.worstCaseVerification}
             </p>
           </div>
           <div className="text-right text-[10px] uppercase font-bold text-gray-500">
@@ -1630,7 +1630,7 @@ function EarthmatReportTemplate({
                 <tr><td>Conductor Material &amp; Sizing</td><td className="font-mono font-bold">{results.material.name} · Req: {step2.A_req_mm2.toFixed(2)} mm² ({step2.Akcmil.toFixed(2)} kcmil) vs Selected: {step2.A_selected_mm2.toFixed(1)} mm² ({step2.isConductorSafe ? "SAFE" : "FAIL"})</td></tr>
                 <tr><td>Surface Derating &amp; Tolerable Touch/Step (50 kg / 70 kg)</td><td className="font-mono">Cs = {step3.Cs.toFixed(4)} · Etouch50/70 = {step3.Etouch50.toFixed(1)} / {step3.Etouch70.toFixed(1)} V · Estep50/70 = {step3.Estep50.toFixed(1)} / {step3.Estep70.toFixed(1)} V</td></tr>
                 <tr><td>Buried Conductor &amp; Sverak Resistance (Rg)</td><td className="font-mono font-bold">Lc = {step4.Lc.toFixed(1)} m, LR = {step4.LR.toFixed(1)} m, LT = {step4.LT.toFixed(1)} m · Rg = {step5.Rg.toFixed(4)} Ω (IG = {step6.IG.toFixed(1)} A, GPR = {step7.GPR.toFixed(1)} V)</td></tr>
-                <tr><td>Geometry &amp; Mesh/Step Potentials</td><td className="font-mono font-bold">n = {step8.n.toFixed(2)}, Ki = {step8.Ki.toFixed(3)}, Km = {step8.Km.toFixed(4)}, Ks = {step8.Ks.toFixed(4)} · Em = {step8.Em.toFixed(2)} V, Es = {step8.Es.toFixed(2)} V ({verdict.summaryStatus})</td></tr>
+                <tr><td>Geometry &amp; Mesh/Step Potentials</td><td className="font-mono font-bold">n = {step8.n.toFixed(2)}, Ki = {step8.Ki.toFixed(3)}, Km = {step8.Km.toFixed(4)}, Ks = {step8.Ks.toFixed(4)} · Em = {step8.Em.toFixed(2)} V, Es = {step8.Es.toFixed(2)} V ({verdict.bodyWeight}kg: {verdict.summaryStatus})</td></tr>
               </tbody>
             </table>
           </div>

@@ -385,7 +385,10 @@ export function buildHomeDashboardRollup(bundle: HomeSummaryInputBundle): HomeDa
 
       case "earthmat": {
         const r = bundle.earthmatResults;
-        const status: ModuleHealthStatus = !r.verdict.overallSafe70
+        const bodyWeight = r.verdict.bodyWeight ?? (r.inputs.bodyWeight === 50 ? 50 : 70);
+        const isSafe = r.verdict.overallSafe ?? (bodyWeight === 50 ? r.verdict.overallSafe50 : r.verdict.overallSafe70);
+        const activeTouchLimit = bodyWeight === 50 ? r.step3.Etouch50 : r.step3.Etouch70;
+        const status: ModuleHealthStatus = !isSafe
           ? "FAIL"
           : r.verdict.warnings.length > 0
           ? "WARN"
@@ -394,7 +397,7 @@ export function buildHomeDashboardRollup(bundle: HomeSummaryInputBundle): HomeDa
           ...base,
           status,
           headline: `Rg ${r.step5.Rg.toFixed(3)} Ω · Em ${r.step8.Em.toFixed(0)} V`,
-          subline: `70kg Touch lim ${r.step3.Etouch70.toFixed(0)} V · ${r.inputs.Vs} kV`,
+          subline: `${bodyWeight}kg Touch lim ${activeTouchLimit.toFixed(0)} V · ${r.inputs.Vs} kV`,
           runtimeVerification: r.worstCaseVerification,
           isReproMode: Boolean(r.inputs.reproductionMode),
           reportKey: "earthmat",

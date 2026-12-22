@@ -922,6 +922,7 @@ function V2Workspace({
         return (
           <EarthmatCanvas
             inputs={earthmatInputs}
+            onUpdate={updateEarthmatInputs}
             onApplyOptimization={updateEarthmatInputs}
           />
         );

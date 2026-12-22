@@ -296,13 +296,16 @@ function Earthmat2DVisualizer({
 // ─── Center Canvas Main Module ───
 export function EarthmatCanvas({
   inputs,
+  onUpdate,
   onApplyOptimization
 }: {
   inputs: EarthmatInput;
+  onUpdate?: (partial: Partial<EarthmatInput>) => void;
   onApplyOptimization?: (partial: Partial<EarthmatInput>) => void;
 }) {
   const [activeTab, setActiveTab] = useState<"overview" | "steps" | "materials" | "trace">("overview");
-  const [weightKg, setWeightKg] = useState<50 | 70>(70);
+  const weightKg: 50 | 70 = inputs.bodyWeight === 50 ? 50 : 70;
+  const applyChange = onUpdate ?? onApplyOptimization;
 
   const results = useMemo(() => calculateEarthmat(inputs), [inputs]);
   const verdict = results.verdict;
@@ -347,7 +350,7 @@ export function EarthmatCanvas({
             <button
               key={w}
               type="button"
-              onClick={() => setWeightKg(w)}
+              onClick={() => applyChange && applyChange({ bodyWeight: w })}
               className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
                 weightKg === w ? "bg-blue-500 text-white" : "text-muted-foreground hover:text-foreground"
               }`}
@@ -407,7 +410,7 @@ export function EarthmatCanvas({
       )}
 
       {/* Auto-Optimization Banner */}
-      {!verdict.overallSafe70 && results.recommendations && results.recommendations.length > 0 && (
+      {!verdict.overallSafe && results.recommendations && results.recommendations.length > 0 && (
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-5 space-y-4">
           <div className="flex items-start justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2 text-red-400 font-bold text-[14px]">
@@ -843,7 +846,7 @@ export function EarthmatInspector({
     const isExcelBench =
       Math.abs(inputs.L - 111.85) < 0.1 && Math.abs(inputs.B - 82.5) < 0.1;
     if (isExcelBench) {
-      onUpdate(getEarthmatPreset("ieee80_excel_70kg", mode));
+      onUpdate(getEarthmatPreset(inputs.bodyWeight === 50 ? "ieee80_excel_50kg" : "ieee80_excel_70kg", mode));
       return;
     }
     onUpdate({
