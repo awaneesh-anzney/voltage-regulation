@@ -12,7 +12,10 @@ import { ReactorClearanceInput, getDefaultReactorInput } from "@/lib/reactorClea
 import { type EarthmatInput, getEarthmatPreset } from "@/lib/earthmatEngine";
 import { type ConductorSizingState, getDefaultConductorSizingState } from "@/lib/conductorSizingEngine";
 
+export const CURRENT_WORKSPACE_SCHEMA_VERSION = 2;
+
 export interface ProjectState {
+  schemaVersion?: number;
   projectName: string;
   faultInputs: FaultInput;
   faultResults: FaultResults | null;
@@ -63,12 +66,14 @@ export interface Project {
 }
 
 export interface Workspace {
+  schemaVersion?: number;
   projects: Project[];
   activeProjectId: string;
 }
 
 export function getInitialProjectState(projectName: string = "Riyadh North 220kV Feeder"): ProjectState {
   return {
+    schemaVersion: CURRENT_WORKSPACE_SCHEMA_VERSION,
     projectName,
     faultInputs: {
       voltageKv: 220, sourceMva: 1000, lineLengthKm: 15,
@@ -133,7 +138,115 @@ export function createDefaultWorkspace(): Workspace {
   };
 
   return {
+    schemaVersion: CURRENT_WORKSPACE_SCHEMA_VERSION,
     projects: [defaultProject],
     activeProjectId: defaultProject.id
+  };
+}
+
+/**
+ * Migrates a single ProjectState from earlier schema versions to CURRENT_WORKSPACE_SCHEMA_VERSION (v2).
+ * - Preserves new hvSideVoltage_V / lvSideVoltage_V if already set; otherwise maps inverted legacy
+ *   txSecondaryVoltage_V (HV) / txPrimaryVoltage_V (LV) aliases into unambiguous names.
+ * - Ensures Earthmat bodyWeight defaults cleanly.
+ */
+export function migrateProjectStateSchema(state: ProjectState): ProjectState {
+  if (!state) return getInitialProjectState();
+
+  let earthmatInputs = state.earthmatInputs;
+  if (earthmatInputs) {
+    let faultSource = earthmatInputs.faultSource;
+    if (faultSource) {
+      const hv = faultSource.hvSideVoltage_V ?? faultSource.txSecondaryVoltage_V;
+      const lv = faultSource.lvSideVoltage_V ?? faultSource.txPrimaryVoltage_V;
+      if (hv !== faultSource.hvSideVoltage_V || lv !== faultSource.lvSideVoltage_V) {
+        faultSource = {
+          ...faultSource,
+          ...(hv !== undefined ? { hvSideVoltage_V: hv } : {}),
+          ...(lv !== undefined ? { lvSideVoltage_V: lv } : {}),
+        };
+      }
+    }
+    earthmatInputs = {
+      ...earthmatInputs,
+      bodyWeight: earthmatInputs.bodyWeight ?? 70,
+      ...(faultSource ? { faultSource } : {}),
+    };
+  }
+
+  return {
+    ...state,
+    schemaVersion: CURRENT_WORKSPACE_SCHEMA_VERSION,
+    ...(earthmatInputs ? { earthmatInputs } : {}),
+  };
+}
+
+interface LegacyWorkspaceShape {
+  schemaVersion?: number;
+  activeProjectId?: string;
+  projects?: Array<{
+    id: string;
+    name: string;
+    description?: string;
+    cases?: Case[];
+    activeCaseId?: string;
+    studies?: Study[];
+    activeStudyId?: string;
+  }>;
+}
+
+/**
+ * Migrates persisted Workspaces from schema v1 (Project->Case & legacy txPrimary/Secondary fields)
+ * to CURRENT_WORKSPACE_SCHEMA_VERSION (v2).
+ */
+export function migrateWorkspaceSchema(raw: unknown): Workspace {
+  if (!raw || typeof raw !== "object") return createDefaultWorkspace();
+  const parsed = raw as LegacyWorkspaceShape;
+  if (!parsed.projects || !parsed.activeProjectId) return createDefaultWorkspace();
+
+  const migratedProjects: Project[] = parsed.projects.map((p) => {
+    let studies: Study[];
+    let activeStudyId = p.activeStudyId || "";
+
+    if (!p.studies) {
+      const legacyCases = p.cases || [];
+      const defaultStudyId = `study-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+      studies = [
+        {
+          id: defaultStudyId,
+          name: "Imported Study",
+          description: "Legacy cases converted to study",
+          cases:
+            legacyCases.length > 0
+              ? legacyCases
+              : createDefaultWorkspace().projects[0].studies[0].cases,
+          activeCaseId: p.activeCaseId || legacyCases[0]?.id || "",
+        },
+      ];
+      activeStudyId = defaultStudyId;
+    } else {
+      studies = p.studies;
+      if (!activeStudyId && studies.length > 0) activeStudyId = studies[0].id;
+    }
+
+    return {
+      id: p.id,
+      name: p.name,
+      description: p.description || "",
+      activeStudyId,
+      studies: studies.map((st) => ({
+        ...st,
+        cases: (st.cases || []).map((c) => ({
+          ...c,
+          state: migrateProjectStateSchema(c.state),
+        })),
+      })),
+    };
+  });
+
+  return {
+    schemaVersion: CURRENT_WORKSPACE_SCHEMA_VERSION,
+    projects: migratedProjects,
+    activeProjectId: parsed.activeProjectId,
   };
 }

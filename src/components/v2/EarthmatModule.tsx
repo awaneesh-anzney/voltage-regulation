@@ -27,7 +27,7 @@ export function getDefaultEarthmatInputs(): EarthmatInput {
 
 // ─── Shared Focus-Managed Number Input ───
 function InputField({
-  label, value, unit, onChange, step = 1, min, max, tooltip
+  label, value, unit, onChange, step = 1, min, max, tooltip, disabled = false, badge
 }: {
   label: string;
   value: number;
@@ -37,6 +37,8 @@ function InputField({
   min?: number;
   max?: number;
   tooltip?: string;
+  disabled?: boolean;
+  badge?: string;
 }) {
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
@@ -47,11 +49,18 @@ function InputField({
         <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider truncate" title={label}>
           {label}
         </label>
-        {tooltip && (
-          <span className="text-[10px] text-muted-foreground/70 shrink-0" title={tooltip}>
-            <HelpCircle className="w-3 h-3 inline opacity-60" />
-          </span>
-        )}
+        <div className="flex items-center gap-1 shrink-0">
+          {badge && (
+            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+              {badge}
+            </span>
+          )}
+          {tooltip && (
+            <span className="text-[10px] text-muted-foreground/70 shrink-0" title={tooltip}>
+              <HelpCircle className="w-3 h-3 inline opacity-60" />
+            </span>
+          )}
+        </div>
       </div>
       <div className="flex items-center gap-1.5">
         <input
@@ -59,15 +68,21 @@ function InputField({
           step={step}
           min={min}
           max={max}
+          disabled={disabled}
           value={isFocused ? localValue : value}
-          onFocus={() => { setIsFocused(true); setLocalValue(String(value)); }}
+          onFocus={() => { if (!disabled) { setIsFocused(true); setLocalValue(String(value)); } }}
           onChange={(e) => {
+            if (disabled) return;
             setLocalValue(e.target.value);
             const parsed = parseFloat(e.target.value);
             if (!isNaN(parsed)) onChange(parsed);
           }}
           onBlur={() => { setIsFocused(false); setLocalValue(String(value)); }}
-          className="flex-1 min-w-0 bg-card border border-border rounded-lg px-2.5 py-1.5 text-[12px] font-mono text-foreground focus:outline-none focus:border-blue-500/40 transition-colors"
+          className={`flex-1 min-w-0 border border-border rounded-lg px-2.5 py-1.5 text-[12px] font-mono focus:outline-none transition-colors ${
+            disabled
+              ? "bg-muted/40 text-muted-foreground cursor-not-allowed opacity-75"
+              : "bg-card text-foreground focus:border-blue-500/40"
+          }`}
         />
         {unit && <span className="text-[10px] font-semibold text-muted-foreground px-1.5 py-1 bg-accent/50 rounded border border-border/40 shrink-0">{unit}</span>}
       </div>
@@ -854,6 +869,11 @@ export function EarthmatInspector({
   const activeDb = inputs.standardMode === "ieee80_2000" ? IEEE80_MATERIAL_DB : MATERIAL_DB;
   const currentMode: "physics" | "reproduction" = inputs.reproductionMode ? "reproduction" : "physics";
   const faultMode = inputs.faultSource?.faultMode ?? "manual";
+  const isSequenceLinked = faultMode !== "manual" && Boolean(inputs.faultSource?.applyCalculatedToGrid);
+  const seqPreview = useMemo(
+    () => (isSequenceLinked ? calculateEarthmat(inputs) : null),
+    [inputs, isSequenceLinked]
+  );
 
   const applyPreset = (id: EarthmatPresetId) => {
     onUpdate(getEarthmatPreset(id, currentMode));
@@ -889,8 +909,8 @@ export function EarthmatInspector({
       X2_ohm: 10.0,
       X0_ohm: 40.0,
       enableLvSideTransfer: false,
-      txSecondaryVoltage_V: inputs.Vs * 1000,
-      txPrimaryVoltage_V: 3450,
+      hvSideVoltage_V: inputs.Vs * 1000,
+      lvSideVoltage_V: 3450,
       RT_ohm: 0.034,
       XT_ohm: 1.014,
       applyCalculatedToGrid: false,
@@ -1073,10 +1093,10 @@ export function EarthmatInspector({
               {inputs.faultSource.enableLvSideTransfer && (
                 <div className="space-y-1.5 pt-1">
                   <div className="grid grid-cols-2 gap-1.5">
-                    <InputField label="HV Sec V" value={inputs.faultSource.txSecondaryVoltage_V ?? inputs.Vs * 1000} unit="V"
-                      onChange={(v) => updateFaultSource({ txSecondaryVoltage_V: v })} step={1000} min={1000} />
-                    <InputField label="LV Pri V" value={inputs.faultSource.txPrimaryVoltage_V ?? 3450} unit="V"
-                      onChange={(v) => updateFaultSource({ txPrimaryVoltage_V: v })} step={100} min={200} />
+                    <InputField label="HV Side V (Source)" value={inputs.faultSource.hvSideVoltage_V ?? inputs.faultSource.txSecondaryVoltage_V ?? inputs.Vs * 1000} unit="V"
+                      onChange={(v) => updateFaultSource({ hvSideVoltage_V: v })} step={1000} min={1000} />
+                    <InputField label="LV Side V (Transferred)" value={inputs.faultSource.lvSideVoltage_V ?? inputs.faultSource.txPrimaryVoltage_V ?? 3450} unit="V"
+                      onChange={(v) => updateFaultSource({ lvSideVoltage_V: v })} step={100} min={200} />
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     <InputField label="TX R_T" value={inputs.faultSource.RT_ohm ?? 0.034} unit="Ω"
@@ -1094,8 +1114,26 @@ export function EarthmatInspector({
             <InputField label="Ambient Temp (Ta)" value={inputs.Ta} unit="°C" onChange={(v) => onUpdate({ Ta: v })} step={5} />
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <InputField label="Sizing Fault (IF)" value={inputs.IF} unit="kA" onChange={(v) => onUpdate({ IF: v, baseFaultCurrent_A: undefined })} step={0.5} min={0.1} />
-            <InputField label="Grid Base 3I0" value={inputs.I_3I0 ?? inputs.IF} unit="kA" onChange={(v) => onUpdate({ I_3I0: v, baseFaultCurrent_A: undefined })} step={0.5} min={0.1} />
+            <InputField
+              label="Sizing Fault (IF)"
+              value={isSequenceLinked && seqPreview ? Number((seqPreview.step6.baseCurrentUsed_A / 1000).toFixed(3)) : inputs.IF}
+              unit="kA"
+              disabled={isSequenceLinked}
+              badge={isSequenceLinked ? "Seq" : undefined}
+              onChange={(v) => onUpdate({ IF: v, baseFaultCurrent_A: undefined })}
+              step={0.5}
+              min={0.1}
+            />
+            <InputField
+              label="Grid Base 3I0"
+              value={isSequenceLinked && seqPreview ? Number((seqPreview.step6.baseCurrentUsed_A / 1000).toFixed(3)) : (inputs.I_3I0 ?? inputs.IF)}
+              unit="kA"
+              disabled={isSequenceLinked}
+              badge={isSequenceLinked ? "Seq" : undefined}
+              onChange={(v) => onUpdate({ I_3I0: v, baseFaultCurrent_A: undefined })}
+              step={0.5}
+              min={0.1}
+            />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <InputField label="Sizing Time (tc)" value={inputs.tc} unit="s" onChange={(v) => onUpdate({ tc: v })} step={0.1} min={0.05} />
@@ -1216,7 +1254,16 @@ export function EarthmatInspector({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <InputField label="Split Factor (Sf)" value={inputs.Sf} unit="" onChange={(v) => onUpdate({ Sf: v })} step={0.05} min={0.05} max={1.0} />
-            <InputField label="X/R Ratio" value={inputs.X_over_R ?? 15} unit="" onChange={(v) => onUpdate({ X_over_R: v })} step={1} min={1} />
+            <InputField
+              label="X/R Ratio"
+              value={isSequenceLinked && seqPreview?.step1Fault ? Number((seqPreview.step1Fault.lvTransferApplicable && seqPreview.step1Fault.XR_lv !== null ? seqPreview.step1Fault.XR_lv : faultMode === "sequence_llg" ? seqPreview.step1Fault.XR_llg : seqPreview.step1Fault.XR_lg).toFixed(2)) : (inputs.X_over_R ?? 15)}
+              unit=""
+              disabled={isSequenceLinked}
+              badge={isSequenceLinked ? "Seq" : undefined}
+              onChange={(v) => onUpdate({ X_over_R: v })}
+              step={1}
+              min={1}
+            />
           </div>
           <div className="grid grid-cols-2 gap-2 items-end">
             <InputField label="Fault Time (tf)" value={inputs.tf} unit="s" onChange={(v) => onUpdate({ tf: v })} step={0.05} min={0.01} />

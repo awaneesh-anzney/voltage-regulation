@@ -1,14 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Workspace, Project, Study, Case, ProjectState, createDefaultWorkspace, getInitialProjectState } from "./workspaceTypes";
-
-interface LegacyProject {
-  id: string;
-  name: string;
-  description?: string;
-  cases?: Case[];
-  activeCaseId?: string;
-  studies?: Study[];
-}
+import { Workspace, Project, Study, Case, ProjectState, createDefaultWorkspace, getInitialProjectState, migrateWorkspaceSchema } from "./workspaceTypes";
 
 export function useWorkspaceState(storageKey: string = "gridintel-v2-workspace-state") {
   const [isInitialized, setIsInitialized] = useState(false);
@@ -22,31 +13,11 @@ export function useWorkspaceState(storageKey: string = "gridintel-v2-workspace-s
         const stored = localStorage.getItem(storageKey);
         if (stored) {
           const parsed = JSON.parse(stored) as {
-            projects?: LegacyProject[];
+            projects?: Project[];
             activeProjectId?: string;
           };
           if (parsed && parsed.projects && parsed.activeProjectId) {
-            // Migration: v1 -> v2 (Project->Case to Project->Study->Case)
-            if (parsed.projects.length > 0 && !parsed.projects[0].studies) {
-              parsed.projects = parsed.projects.map((p) => {
-                const legacyCases = p.cases || [];
-                const defaultStudyId = `study-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-                return {
-                  id: p.id,
-                  name: p.name,
-                  description: p.description || "",
-                  studies: [{
-                    id: defaultStudyId,
-                    name: "Imported Study",
-                    description: "Legacy cases converted to study",
-                    cases: legacyCases.length > 0 ? legacyCases : createDefaultWorkspace().projects[0].studies[0].cases,
-                    activeCaseId: p.activeCaseId || legacyCases[0]?.id || ""
-                  }],
-                  activeStudyId: defaultStudyId
-                };
-              });
-            }
-            setWorkspace(parsed as Workspace);
+            setWorkspace(migrateWorkspaceSchema(parsed));
           }
         }
       } catch (e) {

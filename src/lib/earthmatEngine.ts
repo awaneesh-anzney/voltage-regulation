@@ -361,8 +361,14 @@ export interface EarthmatSequenceFaultInput {
   X2_ohm: number;
   X0_ohm: number;
   enableLvSideTransfer?: boolean;
-  txSecondaryVoltage_V?: number; // HV side (e.g. 115000 or 220000 V)
-  txPrimaryVoltage_V?: number;   // LV side (e.g. 3450 or 13000 V)
+  /** Unambiguous HV side L-L voltage in V (takes precedence over deprecated txSecondaryVoltage_V) */
+  hvSideVoltage_V?: number;
+  /** Unambiguous LV side L-L voltage in V (takes precedence over deprecated txPrimaryVoltage_V) */
+  lvSideVoltage_V?: number;
+  /** @deprecated Inverted legacy alias for HV side voltage (e.g. 115000 or 220000 V); kept for backward compatibility */
+  txSecondaryVoltage_V?: number;
+  /** @deprecated Inverted legacy alias for LV side voltage (e.g. 3450 or 13000 V); kept for backward compatibility */
+  txPrimaryVoltage_V?: number;
   RT_ohm?: number;
   XT_ohm?: number;
   applyCalculatedToGrid?: boolean;
@@ -456,6 +462,7 @@ export interface Step1FaultResult {
   XR_lg: number;
   I0_llg_A: number;
   If_llg_A: number;
+  XR_llg: number;
   lvTransferApplicable: boolean;
   lvRatioSquared: number | null;
   R11_ohm: number | null;
@@ -709,6 +716,7 @@ export function computeSequenceFaultCurrent(
   // Complex symmetrical components for DLG (I0 = E * Z2 / (Z1*(Z2+Z0) + Z2*Z0))
   // or PDF Eq. (2) reactance approximation
   let I0_llg_A: number;
+  let XR_llg = XR_lg;
   if (reproductionMode) {
     // Documents the pure reactance simplification with corrected product X2*X0
     const denom = Math.max(1e-4, Math.abs(fs.X1_ohm * (fs.X2_ohm + fs.X0_ohm) + fs.X2_ohm * fs.X0_ohm));
@@ -729,6 +737,14 @@ export function computeSequenceFaultCurrent(
     const denMag = Math.max(1e-4, Math.hypot(den.r, den.x));
     const z2Mag = Math.hypot(Z2.r, Z2.x);
     I0_llg_A = (E * z2Mag) / denMag;
+
+    // Effective zero-sequence path impedance driving 3I0_llg: Z0_eq = den / Z2
+    const z2Sq = Z2.r * Z2.r + Z2.x * Z2.x;
+    if (z2Sq > 1e-10) {
+      const z0EqR = (den.r * Z2.r + den.x * Z2.x) / z2Sq;
+      const z0EqX = (den.x * Z2.r - den.r * Z2.x) / z2Sq;
+      XR_llg = z0EqR > 1e-6 ? Math.max(0, z0EqX / z0EqR) : XR_lg;
+    }
   }
   const If_llg_A = 3 * I0_llg_A;
 
@@ -740,9 +756,13 @@ export function computeSequenceFaultCurrent(
   let If_lv_A: number | null = null;
   let XR_lv: number | null = null;
 
-  if (fs.enableLvSideTransfer && fs.txSecondaryVoltage_V && fs.txPrimaryVoltage_V) {
+  // Unambiguous new field names take precedence over inverted legacy txSecondary (HV) / txPrimary (LV) names
+  const hvSideVoltage_V = fs.hvSideVoltage_V ?? fs.txSecondaryVoltage_V;
+  const lvSideVoltage_V = fs.lvSideVoltage_V ?? fs.txPrimaryVoltage_V;
+
+  if (fs.enableLvSideTransfer && hvSideVoltage_V && lvSideVoltage_V) {
     lvTransferApplicable = true;
-    const ratio = fs.txPrimaryVoltage_V / Math.max(100, fs.txSecondaryVoltage_V);
+    const ratio = lvSideVoltage_V / Math.max(100, hvSideVoltage_V);
     lvRatioSquared = ratio * ratio;
     const RT = fs.RT_ohm ?? 0.034;
     const XT = fs.XT_ohm ?? 1.014;
@@ -753,7 +773,7 @@ export function computeSequenceFaultCurrent(
     const X21_ohm = XT + fs.X2_ohm * lvRatioSquared;
     const X01_ohm = XT;
 
-    const E_lv = fs.txPrimaryVoltage_V / Math.sqrt(3);
+    const E_lv = lvSideVoltage_V / Math.sqrt(3);
     const R_lv_sum = R11_ohm + R21_ohm + R01_ohm;
     const X_lv_sum = X11_ohm + X21_ohm + X01_ohm;
     const Z_lv = Math.max(1e-4, Math.hypot(R_lv_sum, X_lv_sum));
@@ -771,6 +791,7 @@ export function computeSequenceFaultCurrent(
     XR_lg,
     I0_llg_A,
     If_llg_A,
+    XR_llg,
     lvTransferApplicable,
     lvRatioSquared,
     R11_ohm,
@@ -853,8 +874,8 @@ export function getEarthmatPreset(
         X2_ohm: 10.0,
         X0_ohm: 40.0,
         enableLvSideTransfer: true,
-        txSecondaryVoltage_V: 220000,
-        txPrimaryVoltage_V: 3450,
+        hvSideVoltage_V: 220000,
+        lvSideVoltage_V: 3450,
         RT_ohm: 0.034,
         XT_ohm: 1.014,
         applyCalculatedToGrid: false,
@@ -1112,11 +1133,19 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
     }
 
     if (input.faultSource.applyCalculatedToGrid) {
-      const calcIf_A =
-        input.faultSource.faultMode === "sequence_llg" ? step1Fault.If_llg_A : step1Fault.If_lg_A;
-      effectiveIF = calcIf_A / 1000;
-      effectiveBaseFault_A = calcIf_A;
-      effectiveXR = step1Fault.XR_lg;
+      if (step1Fault.lvTransferApplicable && step1Fault.If_lv_A !== null && step1Fault.XR_lv !== null) {
+        effectiveIF = step1Fault.If_lv_A / 1000;
+        effectiveBaseFault_A = step1Fault.If_lv_A;
+        effectiveXR = step1Fault.XR_lv;
+      } else if (input.faultSource.faultMode === "sequence_llg") {
+        effectiveIF = step1Fault.If_llg_A / 1000;
+        effectiveBaseFault_A = step1Fault.If_llg_A;
+        effectiveXR = step1Fault.XR_llg;
+      } else {
+        effectiveIF = step1Fault.If_lg_A / 1000;
+        effectiveBaseFault_A = step1Fault.If_lg_A;
+        effectiveXR = step1Fault.XR_lg;
+      }
     }
   }
 
@@ -1669,14 +1698,46 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   // --- Verification Trace Rows ---
   const traceRows: EarthmatTraceRow[] = [
     {
-      key: "fault_lg",
-      name: "SLG Sequence Fault Current (3I0)",
-      symbol: "I_f(L-G)",
-      value: step1Fault ? Number(step1Fault.If_lg_A.toFixed(2)) : null,
+      key: step1Fault?.lvTransferApplicable
+        ? "fault_lv"
+        : input.faultSource?.faultMode === "sequence_llg"
+        ? "fault_llg"
+        : "fault_lg",
+      name: step1Fault?.lvTransferApplicable
+        ? "LV Transferred SLG Fault Current (3I0)"
+        : input.faultSource?.faultMode === "sequence_llg"
+        ? "DLG Zero-Sequence Fault Current (3I0)"
+        : "SLG Sequence Fault Current (3I0)",
+      symbol: step1Fault?.lvTransferApplicable
+        ? "I_f(LV)"
+        : input.faultSource?.faultMode === "sequence_llg"
+        ? "I_f(L-L-G)"
+        : "I_f(L-G)",
+      value: step1Fault
+        ? Number(
+            (step1Fault.lvTransferApplicable && step1Fault.If_lv_A !== null
+              ? step1Fault.If_lv_A
+              : input.faultSource?.faultMode === "sequence_llg"
+              ? step1Fault.If_llg_A
+              : step1Fault.If_lg_A
+            ).toFixed(2)
+          )
+        : null,
       applicable: Boolean(step1Fault),
       unit: "A",
-      clauseRef: EARTHMAT_REGISTRY.earthmatFaultCurrentLg,
-      verification: EARTHMAT_CLAUSE_META[EARTHMAT_REGISTRY.earthmatFaultCurrentLg].verification,
+      clauseRef: step1Fault?.lvTransferApplicable
+        ? EARTHMAT_REGISTRY.earthmatHvLvImpedanceTransfer
+        : input.faultSource?.faultMode === "sequence_llg"
+        ? EARTHMAT_REGISTRY.earthmatFaultCurrentLlg
+        : EARTHMAT_REGISTRY.earthmatFaultCurrentLg,
+      verification:
+        EARTHMAT_CLAUSE_META[
+          step1Fault?.lvTransferApplicable
+            ? EARTHMAT_REGISTRY.earthmatHvLvImpedanceTransfer
+            : input.faultSource?.faultMode === "sequence_llg"
+            ? EARTHMAT_REGISTRY.earthmatFaultCurrentLlg
+            : EARTHMAT_REGISTRY.earthmatFaultCurrentLg
+        ].verification,
     },
     {
       key: "sizing_req",

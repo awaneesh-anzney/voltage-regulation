@@ -1,9 +1,16 @@
 import { describe, it, expect } from "vitest";
 import {
   calculateEarthmat,
+  computeSequenceFaultCurrent,
   getEarthmatPreset,
   type EarthmatInput,
+  type EarthmatSequenceFaultInput,
 } from "../src/lib/earthmatEngine";
+import {
+  CURRENT_WORKSPACE_SCHEMA_VERSION,
+  migrateWorkspaceSchema,
+  getInitialProjectState,
+} from "../src/lib/workspaceTypes";
 import { buildHomeDashboardRollup, type HomeSummaryInputBundle } from "../src/lib/homeSummaryEngine";
 import { computeUnifiedAirClearances, getDefaultAirClearancesInput } from "../src/lib/airClearancesEngine";
 import { computeUnifiedLightningProtection, getDefaultLightningInput } from "../src/lib/lightningProtectionEngine";
@@ -185,5 +192,143 @@ describe("P0-3: COMBINED and REDUCE_SPACING optimizations preserve existing rods
 
     // Ensure recommended option does not increase Rg vs current config
     expect(combined.result.Rg).toBeLessThanOrEqual(res.step5.Rg);
+  });
+});
+
+describe("P0-4: HV->LV transfer wiring, DLG X/R, unambiguous aliases, and schemaVersion migration", () => {
+  it("produces identical output for legacy txSecondary/txPrimary and new hvSide/lvSide names, with new winning when both exist", () => {
+    const legacyFault: EarthmatSequenceFaultInput = {
+      faultMode: "sequence_lg",
+      lineToLineVoltage_V: 220000,
+      Rf_ohm: 0,
+      R1_ohm: 4.0,
+      R2_ohm: 4.0,
+      R0_ohm: 10.0,
+      X1_ohm: 10.0,
+      X2_ohm: 10.0,
+      X0_ohm: 40.0,
+      enableLvSideTransfer: true,
+      txSecondaryVoltage_V: 220000,
+      txPrimaryVoltage_V: 3450,
+      RT_ohm: 0.034,
+      XT_ohm: 1.014,
+    };
+
+    const newFault: EarthmatSequenceFaultInput = {
+      ...legacyFault,
+      txSecondaryVoltage_V: undefined,
+      txPrimaryVoltage_V: undefined,
+      hvSideVoltage_V: 220000,
+      lvSideVoltage_V: 3450,
+    };
+
+    const resOld = computeSequenceFaultCurrent(legacyFault, false);
+    const resNew = computeSequenceFaultCurrent(newFault, false);
+    expect(resNew.lvRatioSquared).toBeCloseTo(resOld.lvRatioSquared!, 10);
+    expect(resNew.I0_lv_A).toBeCloseTo(resOld.I0_lv_A!, 8);
+    expect(resNew.If_lv_A).toBeCloseTo(resOld.If_lv_A!, 8);
+    expect(resNew.XR_lv).toBeCloseTo(resOld.XR_lv!, 8);
+
+    // When both old and new fields coexist, new hvSideVoltage_V / lvSideVoltage_V MUST win
+    const bothFault: EarthmatSequenceFaultInput = {
+      ...legacyFault,
+      hvSideVoltage_V: 132000,
+      lvSideVoltage_V: 11000,
+    };
+    const expectedNew = computeSequenceFaultCurrent({
+      ...legacyFault,
+      txSecondaryVoltage_V: undefined,
+      txPrimaryVoltage_V: undefined,
+      hvSideVoltage_V: 132000,
+      lvSideVoltage_V: 11000,
+    }, false);
+    const resBoth = computeSequenceFaultCurrent(bothFault, false);
+    expect(resBoth.If_lv_A).toBeCloseTo(expectedNew.If_lv_A!, 6);
+    expect(resBoth.lvRatioSquared).toBeCloseTo(expectedNew.lvRatioSquared!, 8);
+  });
+
+  it("wires If_lv_A + XR_lv when LV transfer is enabled, and XR_llg when DLG fault mode is linked", () => {
+    const base = getEarthmatPreset("ieee80_excel_70kg", "physics");
+
+    const lvLinked = calculateEarthmat({
+      ...base,
+      faultSource: {
+        ...base.faultSource!,
+        faultMode: "sequence_lg",
+        enableLvSideTransfer: true,
+        hvSideVoltage_V: 220000,
+        lvSideVoltage_V: 3450,
+        applyCalculatedToGrid: true,
+      },
+    });
+    expect(lvLinked.step1Fault!.If_lv_A).toBeCloseTo(1960.05, 1);
+    expect(lvLinked.step6.baseCurrentUsed_A).toBeCloseTo(lvLinked.step1Fault!.If_lv_A!, 2);
+    expect(lvLinked.step6.Ig).toBeCloseTo(lvLinked.step1Fault!.If_lv_A! * base.Sf, 1);
+
+    const dlgLinked = calculateEarthmat({
+      ...base,
+      Df_override: undefined,
+      faultSource: {
+        ...base.faultSource!,
+        faultMode: "sequence_llg",
+        enableLvSideTransfer: false,
+        applyCalculatedToGrid: true,
+      },
+    });
+    expect(dlgLinked.step1Fault!.XR_llg).toBeCloseTo(3.75, 2);
+    expect(dlgLinked.step1Fault!.XR_llg).not.toBeCloseTo(dlgLinked.step1Fault!.XR_lg, 1);
+    expect(dlgLinked.step6.baseCurrentUsed_A).toBeCloseTo(dlgLinked.step1Fault!.If_llg_A, 2);
+    expect(dlgLinked.step6.tau_s).toBeCloseTo(
+      dlgLinked.step1Fault!.XR_llg / (2 * Math.PI * (base.frequency ?? 50)),
+      4
+    );
+  });
+
+  it("migrates legacy workspace schemaVersion to v2 and upgrades txSecondary/txPrimary fields", () => {
+    const legacyState = getInitialProjectState("Legacy Sub");
+    legacyState.earthmatInputs = {
+      ...getEarthmatPreset("220kv_substation", "physics"),
+      faultSource: {
+        faultMode: "sequence_lg",
+        lineToLineVoltage_V: 220000,
+        Rf_ohm: 0,
+        R1_ohm: 4,
+        R2_ohm: 4,
+        R0_ohm: 10,
+        X1_ohm: 10,
+        X2_ohm: 10,
+        X0_ohm: 40,
+        enableLvSideTransfer: true,
+        txSecondaryVoltage_V: 220000,
+        txPrimaryVoltage_V: 3450,
+      },
+    };
+    const legacyWorkspace = {
+      activeProjectId: "p1",
+      projects: [
+        {
+          id: "p1",
+          name: "Legacy",
+          description: "",
+          activeCaseId: "c1",
+          cases: [
+            {
+              id: "c1",
+              name: "Base",
+              description: "",
+              createdAt: 1,
+              updatedAt: 1,
+              state: legacyState,
+            },
+          ],
+        },
+      ],
+    };
+
+    const migrated = migrateWorkspaceSchema(legacyWorkspace);
+    expect(migrated.schemaVersion).toBe(CURRENT_WORKSPACE_SCHEMA_VERSION);
+    const fs = migrated.projects[0].studies[0].cases[0].state.earthmatInputs!.faultSource!;
+    expect(fs.hvSideVoltage_V).toBe(220000);
+    expect(fs.lvSideVoltage_V).toBe(3450);
   });
 });

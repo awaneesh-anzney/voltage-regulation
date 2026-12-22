@@ -68,7 +68,7 @@ import {
   Sparkles, FileText, Construction, ShieldAlert, FolderOpen, Scale, Compass, Maximize2, CloudLightning, Magnet
 } from "lucide-react";
 
-import { ProjectState } from "@/lib/workspaceTypes";
+import { ProjectState, migrateProjectStateSchema, migrateWorkspaceSchema } from "@/lib/workspaceTypes";
 import { useWorkspaceState } from "@/lib/useWorkspaceState";
 
 // Placeholder for modules not yet integrated
@@ -702,7 +702,7 @@ function V2Workspace({
       try {
         const data = JSON.parse(e.target?.result as string);
         if (data._version === "gridintel-workspace-v1" && data.workspace) {
-          ws.setWorkspace(data.workspace);
+          ws.setWorkspace(migrateWorkspaceSchema(data.workspace));
           onWorkspaceReload();
           setActiveModule("home");
         } else if (data.state) {
@@ -736,7 +736,7 @@ function V2Workspace({
                         description: "Imported state",
                         createdAt: now,
                         updatedAt: now,
-                        state: data.state,
+                        state: migrateProjectStateSchema(data.state),
                         isBaseCase: true,
                       },
                     ],
