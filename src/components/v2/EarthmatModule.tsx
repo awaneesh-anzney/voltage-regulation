@@ -388,12 +388,20 @@ export function EarthmatCanvas({
           margin={`Sverak theoretical: ${results.step5.Rg_theoretical.toFixed(3)} Ω`}
         />
         <KPI
-          label="Conductor Thermal Sizing"
-          value={results.step2.A_selected_mm2.toFixed(0)}
+          label="Conductor Thermal Sizing (Eff.)"
+          value={results.step2.effectiveArea_mm2.toFixed(1)}
           unit="mm²"
           status={results.step2.isConductorSafe ? "pass" : "fail"}
-          sublabel={`Req A = ${results.step2.A_req_mm2.toFixed(1)} mm² (Kf=${results.step2.Kf_used})`}
-          margin={results.step2.isConductorSafe ? "Thermally adequate" : "Fails thermal withstand!"}
+          sublabel={
+            (inputs.corrosionAllowancePct ?? 0) > 0
+              ? `Req = ${results.step2.A_req_mm2.toFixed(1)} mm² · Gross ${results.step2.A_selected_mm2.toFixed(0)} (-${inputs.corrosionAllowancePct}%)`
+              : `Req A = ${results.step2.A_req_mm2.toFixed(1)} mm² · Tm=${results.material.Tm}°C`
+          }
+          margin={
+            results.step2.isConductorSafe
+              ? "Thermally adequate"
+              : `Short by ${(results.step2.A_req_mm2 - results.step2.effectiveArea_mm2).toFixed(1)} mm²!`
+          }
         />
       </div>
 
@@ -415,7 +423,13 @@ export function EarthmatCanvas({
           <div className="flex items-start justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2 text-red-400 font-bold text-[14px]">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <span>Safety Check Failed: Attainable Mesh/Step Potential Exceeds Tolerable Limit!</span>
+              <span>
+                {!verdict.conductorSafe && isTouchSafe && isStepSafe
+                  ? "Thermal Sizing Failed: Effective Conductor Area Below Required Minimum!"
+                  : !verdict.conductorSafe
+                  ? "Multiple Failures: Thermal Conductor Sizing & Mesh/Step Potential Exceeded!"
+                  : "Safety Check Failed: Attainable Mesh/Step Potential Exceeds Tolerable Limit!"}
+              </span>
             </div>
             <span className="text-[11px] font-mono font-bold bg-red-500/20 text-red-300 px-2.5 py-1 rounded-md">
               Design Iteration Required
@@ -430,8 +444,12 @@ export function EarthmatCanvas({
               >
                 <div>
                   <div className="text-[11px] font-bold text-foreground flex items-center justify-between mb-1">
-                    <span>Option {i + 1}: {rec.type.replace("_", " ")}</span>
-                    <span className="text-[10px] text-emerald-400 font-mono">Em ≈ {rec.result.Em.toFixed(0)} V</span>
+                    <span>Option {i + 1}: {rec.type.replace(/_/g, " ")}</span>
+                    <span className="text-[10px] text-emerald-400 font-mono">
+                      {rec.type === "INCREASE_CONDUCTOR" && rec.result.effectiveArea_mm2 !== undefined
+                        ? `Eff ${rec.result.effectiveArea_mm2.toFixed(0)} mm²`
+                        : `Em ≈ ${rec.result.Em.toFixed(0)} V`}
+                    </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground">{rec.description}</p>
                 </div>

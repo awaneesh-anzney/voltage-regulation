@@ -324,6 +324,32 @@ export const IEEE80_TABLE10_DF: ReadonlyArray<{
   { tf_s: 1.0,     cycles60Hz: 60.0, xr10: 1.013, xr20: 1.026, xr30: 1.039, xr40: 1.052 },
 ];
 
+export interface ApprovedFlatConductorSize {
+  width_mm: number;
+  thickness_mm: number;
+  label?: string;
+}
+
+export interface ApprovedConductorSizesConfig {
+  flat: ApprovedFlatConductorSize[];
+  round: number[]; // diameters in mm
+}
+
+export const DEFAULT_APPROVED_CONDUCTOR_SIZES: ApprovedConductorSizesConfig = {
+  flat: [
+    { width_mm: 25, thickness_mm: 4, label: "25×4 mm Flat Strip (100 mm²)" },
+    { width_mm: 25, thickness_mm: 6, label: "25×6 mm Flat Strip (150 mm²)" },
+    { width_mm: 40, thickness_mm: 6, label: "40×6 mm Flat Strip (240 mm²)" },
+    { width_mm: 50, thickness_mm: 6, label: "50×6 mm Flat Strip (300 mm²)" },
+    { width_mm: 50, thickness_mm: 8, label: "50×8 mm Flat Strip (400 mm²)" },
+    { width_mm: 65, thickness_mm: 8, label: "65×8 mm Flat Strip (520 mm²)" },
+    { width_mm: 75, thickness_mm: 10, label: "75×10 mm Flat Strip (750 mm²)" },
+    { width_mm: 100, thickness_mm: 10, label: "100×10 mm Flat Strip (1000 mm²)" },
+    { width_mm: 100, thickness_mm: 12, label: "100×12 mm Flat Strip (1200 mm²)" },
+  ],
+  round: [8, 10, 12, 16, 20, 25, 32, 40, 50],
+};
+
 export interface EarthmatSequenceFaultInput {
   faultMode: EarthmatFaultMode;
   lineToLineVoltage_V: number;
@@ -393,6 +419,7 @@ export interface EarthmatInput {
   h: number;                    // Depth of burial of grid (m)
   D: number;                    // Grid mesh spacing (m)
   corrosionAllowancePct?: number;
+  approvedConductorSizes?: ApprovedConductorSizesConfig;
   valueEngineering?: ValueEngineeringConfig;
 
   // --- Earth Bore Electrode (Rods) Data ---
@@ -548,6 +575,7 @@ export interface RodScenarioSummary {
 
 export interface SafetyVerdict {
   bodyWeight: 50 | 70;
+  conductorSafe: boolean;
   touchSafe50: boolean;
   touchSafe70: boolean;
   stepSafe50: boolean;
@@ -567,7 +595,7 @@ export interface SafetyVerdict {
 }
 
 export interface OptimizationRecommendation {
-  type: "ADD_RODS" | "REDUCE_SPACING" | "INCREASE_GRAVEL" | "COMBINED";
+  type: "ADD_RODS" | "REDUCE_SPACING" | "INCREASE_GRAVEL" | "COMBINED" | "INCREASE_CONDUCTOR";
   description: string;
   parameters: Partial<EarthmatInput>;
   result: {
@@ -575,6 +603,7 @@ export interface OptimizationRecommendation {
     Em: number;
     Es: number;
     bodyWeight?: 50 | 70;
+    effectiveArea_mm2?: number;
     touchMargin70: number;
     isSafe70: boolean;
     touchMarginForWeight: number;
@@ -1432,6 +1461,11 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   const touchMargin = activeBodyWeight === 50 ? touchMargin50 : touchMargin70;
   const stepMargin = activeBodyWeight === 50 ? stepMargin50 : stepMargin70;
 
+  if (!isConductorSafe) {
+    reasons.push(
+      `Conductor effective area after corrosion (${effectiveArea_mm2.toFixed(1)} mm²) is below required thermal area (${A_req_mm2.toFixed(1)} mm²).`
+    );
+  }
   if (!activeTouchSafe) {
     reasons.push(
       `Mesh potential Em (${Em.toFixed(1)} V) exceeds tolerable touch voltage Etouch${activeBodyWeight} (${activeTouchLimit.toFixed(1)} V, ${activeBodyWeight} kg) by ${Math.abs(touchMargin).toFixed(1)} V.`
@@ -1450,97 +1484,174 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   // --- Auto-Optimization Suggestions (Step 11) ---
   const recommendations: OptimizationRecommendation[] = [];
   if (!overallSafe && !input.skipOptimization) {
-    const rods40Input: EarthmatInput = {
-      ...input,
-      bodyWeight: activeBodyWeight,
-      Neb: Math.max(40, recommendedPerimeterRods),
-      Leb: 3.0,
-      skipOptimization: true,
-      reproductionMode: false,
-      overrideRg: undefined,
-      overrideKm: undefined,
-      overrideKmWithRods: undefined,
-      overrideKmWithoutRods: undefined,
-      overrideKii: undefined,
-    };
-    const rods40Result = calculateEarthmat(rods40Input);
-    recommendations.push({
-      type: "ADD_RODS",
-      description: `Install ${rods40Input.Neb} ground rods of 3.0 m length around perimeter`,
-      parameters: { Neb: rods40Input.Neb, Leb: 3.0 },
-      result: {
-        Rg: rods40Result.step5.Rg,
-        Em: rods40Result.step8.Em,
-        Es: rods40Result.step8.Es,
-        bodyWeight: activeBodyWeight,
-        touchMargin70: rods40Result.verdict.touchMargin70,
-        isSafe70: rods40Result.verdict.overallSafe70,
-        touchMarginForWeight: rods40Result.verdict.touchMargin,
-        isSafeForWeight: rods40Result.verdict.overallSafe,
-      },
-    });
+    if (!isConductorSafe) {
+      const sizeCatalog = input.approvedConductorSizes ?? DEFAULT_APPROVED_CONDUCTOR_SIZES;
+      const keepRatio = Math.max(0.01, 1 - corrPct / 100);
+      let condPatch: Partial<EarthmatInput>;
+      let condLabel: string;
 
-    const d5Input: EarthmatInput = {
-      ...input,
-      bodyWeight: activeBodyWeight,
-      D: Math.min(5.0, D * 0.7),
-      LcOverride_m: undefined,
-      skipOptimization: true,
-      reproductionMode: false,
-      overrideRg: undefined,
-      overrideKm: undefined,
-      overrideKmWithRods: undefined,
-      overrideKmWithoutRods: undefined,
-      overrideKii: undefined,
-    };
-    const d5Result = calculateEarthmat(d5Input);
-    recommendations.push({
-      type: "REDUCE_SPACING",
-      description: `Reduce grid mesh spacing from ${input.D} m to ${d5Input.D.toFixed(1)} m`,
-      parameters: { D: d5Input.D, LcOverride_m: undefined },
-      result: {
-        Rg: d5Result.step5.Rg,
-        Em: d5Result.step8.Em,
-        Es: d5Result.step8.Es,
-        bodyWeight: activeBodyWeight,
-        touchMargin70: d5Result.verdict.touchMargin70,
-        isSafe70: d5Result.verdict.overallSafe70,
-        touchMarginForWeight: d5Result.verdict.touchMargin,
-        isSafeForWeight: d5Result.verdict.overallSafe,
-      },
-    });
+      if (input.conductorShape === "flat") {
+        const sortedFlats = [...sizeCatalog.flat].sort(
+          (a, b) => a.width_mm * a.thickness_mm - b.width_mm * b.thickness_mm
+        );
+        const match = sortedFlats.find((s) => s.width_mm * s.thickness_mm * keepRatio >= A_req_mm2);
+        if (match) {
+          condPatch = {
+            conductorShape: "flat",
+            conductorWidth: match.width_mm,
+            conductorThickness: match.thickness_mm,
+            d_override: undefined,
+          };
+          condLabel = match.label ?? `${match.width_mm}×${match.thickness_mm} mm Flat Strip (${(match.width_mm * match.thickness_mm).toFixed(0)} mm²)`;
+        } else {
+          const minGrossArea = Math.ceil((A_req_mm2 / keepRatio) * 10) / 10;
+          const tFallback = Math.max(input.conductorThickness || 6, 10);
+          const wFallback = Math.ceil(minGrossArea / tFallback);
+          condPatch = {
+            conductorShape: "flat",
+            conductorWidth: wFallback,
+            conductorThickness: tFallback,
+            d_override: undefined,
+          };
+          condLabel = `${wFallback}×${tFallback} mm Custom Flat Strip (${(wFallback * tFallback).toFixed(0)} mm²)`;
+        }
+      } else {
+        const sortedRounds = [...sizeCatalog.round].sort((a, b) => a - b);
+        const matchDia = sortedRounds.find((dia) => ((Math.PI * dia * dia) / 4) * keepRatio >= A_req_mm2);
+        const minDiaReq = Math.ceil(Math.sqrt((4 * (A_req_mm2 / keepRatio)) / Math.PI));
+        const chosenDia = matchDia ?? minDiaReq;
+        condPatch = {
+          conductorShape: "round",
+          conductorDiameter: chosenDia,
+          d_override: undefined,
+        };
+        condLabel = `${chosenDia} mm Round Conductor (${(((Math.PI * chosenDia * chosenDia) / 4)).toFixed(1)} mm²)`;
+      }
 
-    const combinedInput: EarthmatInput = {
-      ...input,
-      bodyWeight: activeBodyWeight,
-      D: Math.min(5.0, D * 0.7),
-      LcOverride_m: undefined,
-      Neb: 20,
-      Leb: 3.0,
-      skipOptimization: true,
-      reproductionMode: false,
-      overrideRg: undefined,
-      overrideKm: undefined,
-      overrideKmWithRods: undefined,
-      overrideKmWithoutRods: undefined,
-      overrideKii: undefined,
-    };
-    const combinedResult = calculateEarthmat(combinedInput);
-    recommendations.push({
-      type: "COMBINED",
-      description: `Combined optimization: D = ${combinedInput.D.toFixed(1)} m mesh spacing + 20 ground rods of 3.0 m`,
-      parameters: { D: combinedInput.D, LcOverride_m: undefined, Neb: 20, Leb: 3.0 },
-      result: {
-        Rg: combinedResult.step5.Rg,
-        Em: combinedResult.step8.Em,
-        Es: combinedResult.step8.Es,
+      const condOptInput: EarthmatInput = {
+        ...input,
+        ...condPatch,
         bodyWeight: activeBodyWeight,
-        touchMargin70: combinedResult.verdict.touchMargin70,
-        isSafe70: combinedResult.verdict.overallSafe70,
-        touchMarginForWeight: combinedResult.verdict.touchMargin,
-        isSafeForWeight: combinedResult.verdict.overallSafe,
-      },
-    });
+        skipOptimization: true,
+        reproductionMode: false,
+        overrideRg: undefined,
+        overrideKm: undefined,
+        overrideKmWithRods: undefined,
+        overrideKmWithoutRods: undefined,
+        overrideKii: undefined,
+      };
+      const condOptResult = calculateEarthmat(condOptInput);
+      recommendations.push({
+        type: "INCREASE_CONDUCTOR",
+        description: `Upgrade earthing conductor to ${condLabel} (effective post-corrosion area ${condOptResult.step2.effectiveArea_mm2.toFixed(1)} mm² >= ${A_req_mm2.toFixed(1)} mm²)`,
+        parameters: condPatch,
+        result: {
+          Rg: condOptResult.step5.Rg,
+          Em: condOptResult.step8.Em,
+          Es: condOptResult.step8.Es,
+          bodyWeight: activeBodyWeight,
+          effectiveArea_mm2: condOptResult.step2.effectiveArea_mm2,
+          touchMargin70: condOptResult.verdict.touchMargin70,
+          isSafe70: condOptResult.verdict.overallSafe70,
+          touchMarginForWeight: condOptResult.verdict.touchMargin,
+          isSafeForWeight: condOptResult.verdict.overallSafe,
+        },
+      });
+    }
+
+    if (!activeTouchSafe || !activeStepSafe) {
+      const rods40Input: EarthmatInput = {
+        ...input,
+        bodyWeight: activeBodyWeight,
+        Neb: Math.max(40, recommendedPerimeterRods),
+        Leb: 3.0,
+        skipOptimization: true,
+        reproductionMode: false,
+        overrideRg: undefined,
+        overrideKm: undefined,
+        overrideKmWithRods: undefined,
+        overrideKmWithoutRods: undefined,
+        overrideKii: undefined,
+      };
+      const rods40Result = calculateEarthmat(rods40Input);
+      recommendations.push({
+        type: "ADD_RODS",
+        description: `Install ${rods40Input.Neb} ground rods of 3.0 m length around perimeter`,
+        parameters: { Neb: rods40Input.Neb, Leb: 3.0 },
+        result: {
+          Rg: rods40Result.step5.Rg,
+          Em: rods40Result.step8.Em,
+          Es: rods40Result.step8.Es,
+          bodyWeight: activeBodyWeight,
+          touchMargin70: rods40Result.verdict.touchMargin70,
+          isSafe70: rods40Result.verdict.overallSafe70,
+          touchMarginForWeight: rods40Result.verdict.touchMargin,
+          isSafeForWeight: rods40Result.verdict.overallSafe,
+        },
+      });
+
+      const d5Input: EarthmatInput = {
+        ...input,
+        bodyWeight: activeBodyWeight,
+        D: Math.min(5.0, D * 0.7),
+        LcOverride_m: undefined,
+        skipOptimization: true,
+        reproductionMode: false,
+        overrideRg: undefined,
+        overrideKm: undefined,
+        overrideKmWithRods: undefined,
+        overrideKmWithoutRods: undefined,
+        overrideKii: undefined,
+      };
+      const d5Result = calculateEarthmat(d5Input);
+      recommendations.push({
+        type: "REDUCE_SPACING",
+        description: `Reduce grid mesh spacing from ${input.D} m to ${d5Input.D.toFixed(1)} m`,
+        parameters: { D: d5Input.D, LcOverride_m: undefined },
+        result: {
+          Rg: d5Result.step5.Rg,
+          Em: d5Result.step8.Em,
+          Es: d5Result.step8.Es,
+          bodyWeight: activeBodyWeight,
+          touchMargin70: d5Result.verdict.touchMargin70,
+          isSafe70: d5Result.verdict.overallSafe70,
+          touchMarginForWeight: d5Result.verdict.touchMargin,
+          isSafeForWeight: d5Result.verdict.overallSafe,
+        },
+      });
+
+      const combinedInput: EarthmatInput = {
+        ...input,
+        bodyWeight: activeBodyWeight,
+        D: Math.min(5.0, D * 0.7),
+        LcOverride_m: undefined,
+        Neb: 20,
+        Leb: 3.0,
+        skipOptimization: true,
+        reproductionMode: false,
+        overrideRg: undefined,
+        overrideKm: undefined,
+        overrideKmWithRods: undefined,
+        overrideKmWithoutRods: undefined,
+        overrideKii: undefined,
+      };
+      const combinedResult = calculateEarthmat(combinedInput);
+      recommendations.push({
+        type: "COMBINED",
+        description: `Combined optimization: D = ${combinedInput.D.toFixed(1)} m mesh spacing + 20 ground rods of 3.0 m`,
+        parameters: { D: combinedInput.D, LcOverride_m: undefined, Neb: 20, Leb: 3.0 },
+        result: {
+          Rg: combinedResult.step5.Rg,
+          Em: combinedResult.step8.Em,
+          Es: combinedResult.step8.Es,
+          bodyWeight: activeBodyWeight,
+          touchMargin70: combinedResult.verdict.touchMargin70,
+          isSafe70: combinedResult.verdict.overallSafe70,
+          touchMarginForWeight: combinedResult.verdict.touchMargin,
+          isSafeForWeight: combinedResult.verdict.overallSafe,
+        },
+      });
+    }
   }
 
   // --- Verification Trace Rows ---
@@ -1729,6 +1840,7 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
     },
     verdict: {
       bodyWeight: activeBodyWeight,
+      conductorSafe: isConductorSafe,
       touchSafe50,
       touchSafe70,
       stepSafe50,

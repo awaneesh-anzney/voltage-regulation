@@ -104,3 +104,55 @@ describe("P0-1: Single bodyWeight source of truth across engine verdict, optimiz
     expect(res70.verdict.overallSafe).toBe(true);
   });
 });
+
+describe("P0-2: Separate conductor thermal failure, configurable INCREASE_CONDUCTOR, and post-corrosion effective area", () => {
+  it("reports thermal failure in verdict.reasons and suggests configurable INCREASE_CONDUCTOR without bogus rod/spacing fixes", () => {
+    // Low soil rho = 15 Ω·m ensures mesh/step potentials easily pass, while 16x4mm GI flat fails 15 kA @ 0.5s with 15% corrosion
+    const thermalOnlyFailInput: EarthmatInput = {
+      ...getEarthmatPreset("33kv_substation", "physics"),
+      IF: 15.0,
+      I_3I0: 10.0,
+      rho: 15.0,
+      Neb: 20,
+      Leb: 3.0,
+      materialKey: "ZINC_COATED_STEEL",
+      conductorShape: "flat",
+      conductorWidth: 16,
+      conductorThickness: 4,
+      corrosionAllowancePct: 15,
+    };
+
+    const res = calculateEarthmat(thermalOnlyFailInput);
+    expect(res.step2.effectiveArea_mm2).toBeCloseTo(64 * 0.85, 2);
+    expect(res.step2.isConductorSafe).toBe(false);
+    expect(res.verdict.touchSafe70).toBe(true);
+    expect(res.verdict.stepSafe70).toBe(true);
+    expect(res.verdict.conductorSafe).toBe(false);
+    expect(res.verdict.summaryStatus).toBe("NOT_SAFE");
+    expect(res.verdict.reasons.some((r) => r.toLowerCase().includes("conductor"))).toBe(true);
+    expect(res.verdict.reasons.some((r) => r.toLowerCase().includes("mesh potential"))).toBe(false);
+
+    // Must suggest INCREASE_CONDUCTOR and NOT irrelevant ADD_RODS / REDUCE_SPACING
+    const types = (res.recommendations ?? []).map((r) => r.type);
+    expect(types).toContain("INCREASE_CONDUCTOR");
+    expect(types).not.toContain("ADD_RODS");
+    expect(types).not.toContain("REDUCE_SPACING");
+
+    const condRec = res.recommendations!.find((r) => r.type === "INCREASE_CONDUCTOR")!;
+    expect(condRec.result.isSafeForWeight).toBe(true);
+    expect(condRec.result.effectiveArea_mm2).toBeGreaterThanOrEqual(res.step2.A_req_mm2);
+
+    // Custom approved conductor list must be respected instead of hardcoded defaults
+    const customListRes = calculateEarthmat({
+      ...thermalOnlyFailInput,
+      approvedConductorSizes: {
+        flat: [{ width_mm: 50, thickness_mm: 8, label: "50x8 GI (Client Spec)" }],
+        round: [20],
+      },
+    });
+    const customRec = customListRes.recommendations!.find((r) => r.type === "INCREASE_CONDUCTOR")!;
+    expect(customRec.parameters.conductorWidth).toBe(50);
+    expect(customRec.parameters.conductorThickness).toBe(8);
+    expect(customRec.description).toContain("50x8 GI (Client Spec)");
+  });
+});
