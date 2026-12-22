@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConductorSizingEngine, MATERIAL_PROPERTIES } from '../src/lib/conductorSizingEngine';
-import { CONDUCTOR_LIBRARY, getConductorTypes, findConductor } from '../src/lib/conductorLibrary';
-import { BUSBAR_TUBE_LIBRARY, findBusBar } from '../src/lib/busBarLibrary';
+import { CONDUCTOR_LIBRARY, getConductorTypes } from '../src/lib/conductorLibrary';
+import { BUSBAR_TUBE_LIBRARY } from '../src/lib/busBarLibrary';
 
 describe('Exhaustive Engineering Audit: Calculations, Design, Units & Values', () => {
 

@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useRef } from "react";
-import { Search, Link2, Pencil, Command, RotateCcw, Zap, Sun, Moon, FilePlus, Save, FolderOpen, ChevronDown, Menu, PanelRight } from "lucide-react";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
+import { Link2, Pencil, Command, RotateCcw, Zap, Sun, Moon, FilePlus, Save, FolderOpen, ChevronDown, Menu, PanelRight } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useState as useReactState } from "react";
 import type { ModuleId } from "./Sidebar";
 
 // Breadcrumb mapping
@@ -61,13 +60,13 @@ export function TopBar({
   const [editValue, setEditValue] = useState(projectName);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useReactState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Close file menu on click outside
   useEffect(() => {

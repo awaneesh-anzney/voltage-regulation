@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState } from "react";
 import {
   Network, Settings2, ChevronDown, ChevronRight, Play, Plus, Trash2,
-  CheckCircle2, XCircle, BarChart3, AlertTriangle, Zap, ArrowRightLeft
+  ArrowRightLeft
 } from "lucide-react";
-import { runNewtonRaphsonLoadFlow } from "@/lib/loadFlowSolver";
 import type { Bus, Branch, LoadFlowResult } from "@/lib/loadFlowSolver";
 
 // ─── Smart Input ───
@@ -15,7 +14,6 @@ function InputField({ label, value, unit, onChange, step }: {
 }) {
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
-  if (!isFocused && localValue !== String(value)) setLocalValue(String(value));
 
   return (
     <div className="space-y-1">
@@ -140,7 +138,7 @@ export function LoadFlowInspector({ buses, branches, onUpdateBus, onUpdateBranch
             <div key={i} className="bg-card rounded-xl p-3 border border-white/[0.04] space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-muted-foreground font-mono">
-                  {buses[br.fromBus]?.name || `Bus ${br.fromBus}`} → {buses[br.toBus]?.name || `Bus ${br.toBus}`}
+                  {buses.find((b) => b.id === br.fromBus)?.name || `Bus ${br.fromBus}`} → {buses.find((b) => b.id === br.toBus)?.name || `Bus ${br.toBus}`}
                 </span>
                 {branches.length > 1 && (
                   <button onClick={() => onRemoveBranch(i)} className="p-1 rounded-md hover:bg-red-500/20 text-muted-foreground/80 hover:text-red-400 transition-all cursor-pointer">
@@ -153,14 +151,14 @@ export function LoadFlowInspector({ buses, branches, onUpdateBus, onUpdateBranch
                   <label className="text-[10px] text-muted-foreground/80">From</label>
                   <select value={br.fromBus} onChange={(e) => onUpdateBranch(i, { fromBus: parseInt(e.target.value) })}
                     className="w-full bg-card border border-border rounded-md px-2 py-1 text-[11px] text-foreground cursor-pointer">
-                    {buses.map((b, bi) => <option key={bi} value={bi}>{b.name}</option>)}
+                    {buses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                   </select>
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] text-muted-foreground/80">To</label>
                   <select value={br.toBus} onChange={(e) => onUpdateBranch(i, { toBus: parseInt(e.target.value) })}
                     className="w-full bg-card border border-border rounded-md px-2 py-1 text-[11px] text-foreground cursor-pointer">
-                    {buses.map((b, bi) => <option key={bi} value={bi}>{b.name}</option>)}
+                    {buses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                   </select>
                 </div>
               </div>
@@ -187,7 +185,7 @@ export function LoadFlowInspector({ buses, branches, onUpdateBus, onUpdateBranch
             }, 300);
           }}
           disabled={isSolving}
-          className="w-full py-3 rounded-xl text-[13px] font-bold text-foreground bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer hover:-translate-y-px active:translate-y-0 shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
+          className="w-full py-3 rounded-xl text-[13px] font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer hover:-translate-y-px active:translate-y-0 shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
           {isSolving ? (
             <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -318,7 +316,7 @@ export function LoadFlowCanvas({ buses, branches, result }: {
                     <tr key={i} className="border-t border-white/[0.04] hover:hover:bg-accent/30">
                       <td className="px-4 py-2.5 font-medium text-foreground flex items-center gap-1.5">
                         <ArrowRightLeft className="w-3 h-3 text-muted-foreground/80" />
-                        {result.buses[br.fromBus]?.name || br.fromBus} → {result.buses[br.toBus]?.name || br.toBus}
+                        {result.buses.find((b) => b.id === br.fromBus)?.name || `Bus ${br.fromBus}`} → {result.buses.find((b) => b.id === br.toBus)?.name || `Bus ${br.toBus}`}
                       </td>
                       <td className="px-4 py-2.5 font-mono text-foreground">{br.pFromTo}</td>
                       <td className="px-4 py-2.5 font-mono text-foreground">{br.qFromTo}</td>

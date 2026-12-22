@@ -739,6 +739,12 @@ export function computeIec62305BuildingRisk(
     : input.precautionaryLpsClass;
 
   const lpsSpec = IEC62305_LPS_CLASS_SPECS[appliedLpsClass];
+  const R1_withApplied = ND_perYr * lpsSpec.PB * (LA + LB) + RM;
+  if (isProtectionStrictlyRequired && R1_withApplied > safeTolerableRisk) {
+    warnings.push(
+      `Applied LPS Class ${appliedLpsClass} lowers R1 to ${R1_withApplied.toExponential(2)}/yr, which still exceeds RT (${safeTolerableRisk.toExponential(1)}/yr). Upgrade to a higher LPS Class.`
+    );
+  }
   const perimeter_m = 2 * (L + W);
   const downConductorSpacing_m = lpsSpec.downConductorSpacing_m;
   const minDownConductors =

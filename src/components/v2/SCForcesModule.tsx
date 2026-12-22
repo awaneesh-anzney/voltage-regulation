@@ -1,15 +1,13 @@
 "use client";
 
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo } from "react";
 import {
   ShieldAlert, Settings2, BarChart3, FileText, LineChart,
-  SlidersHorizontal, Download, AlertTriangle, CheckCircle2, XCircle,
-  FolderOpen, Zap, Cable, X as XIcon, Link2, ChevronDown, ChevronRight, Printer
+  SlidersHorizontal, AlertTriangle,
+  Zap, Link2, ChevronDown, ChevronRight
 } from "lucide-react";
-import { computeSCForces, getDefaultInputs } from "@/lib/scForcesEngine";
 import type { SCInputs, SCResults } from "@/lib/scForcesEngine";
 import { CONDUCTOR_LIBRARY, getConductorTypes, getConductorsByType } from "@/lib/conductorLibrary";
-import type { ConductorSpec } from "@/lib/conductorLibrary";
 import { buildEngineTrace } from "@/lib/scForcesEngine";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 import { IECRef } from "@/components/v2/TrustWidgets";
@@ -20,7 +18,6 @@ import { ResultsDashboard } from "@/components/dashboard/sc-forces/ResultsDashbo
 import { EquationTrace } from "@/components/dashboard/sc-forces/EquationTrace";
 import { GraphsPanel } from "@/components/dashboard/sc-forces/GraphsPanel";
 import { WhatIfPanel } from "@/components/dashboard/sc-forces/WhatIfPanel";
-import { ReportExport } from "@/components/dashboard/sc-forces/ReportExport";
 
 // ─── Input Field Component ───
 function InputField({ label, value, unit, onChange, linked, linkSource, disabled, iecRef }: {
@@ -31,10 +28,6 @@ function InputField({ label, value, unit, onChange, linked, linkSource, disabled
   const isNumber = typeof value === 'number';
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
-
-  if (!isFocused && localValue !== String(value)) {
-    setLocalValue(String(value));
-  }
 
   return (
     <div className="space-y-1">
@@ -351,7 +344,7 @@ export function SCForcesInspector({ inputs, onUpdate, onUpdateInputs, onCalculat
             }, 300);
           }}
           disabled={isCalculating}
-          className="w-full py-3 rounded-xl text-[13px] font-bold text-foreground bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer hover:-translate-y-px active:translate-y-0 shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
+          className="w-full py-3 rounded-xl text-[13px] font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer hover:-translate-y-px active:translate-y-0 shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
           {isCalculating ? (
             <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -377,7 +370,7 @@ const CANVAS_TABS: { id: CanvasTab; label: string; icon: React.ElementType }[] =
   { id: "whatif",  label: "What-If",        icon: SlidersHorizontal },
 ];
 
-export function SCForcesCanvas({ inputs, results, onViewReport }: { 
+export function SCForcesCanvas({ inputs, results }: { 
   inputs: SCInputs; 
   results: SCResults | null;
   onViewReport?: () => void;

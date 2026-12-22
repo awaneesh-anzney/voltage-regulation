@@ -15,6 +15,11 @@ import {
   REACTOR_CLEARANCES_REGISTRY,
   type ReactorClearancesClauseId,
 } from "./registries/reactorClearancesRegistry";
+import {
+  EARTHMAT_CLAUSE_META,
+  EARTHMAT_REGISTRY,
+  type EarthmatClauseId,
+} from "./registries/earthmatRegistry";
 import { CLAUSE_REGISTRY, getClauseVerificationTag } from "./clauseRegistry";
 import { FAULT_SOLVER_REGISTRY } from "./registries/faultSolverRegistry";
 import { SAG_TENSION_REGISTRY } from "./registries/sagTensionRegistry";
@@ -39,6 +44,10 @@ const LIGHTNING_TAGS: VerificationTag[] = Object.values(LIGHTNING_PROTECTION_CLA
 );
 
 const REACTOR_TAGS: VerificationTag[] = Object.values(REACTOR_CLEARANCES_CLAUSE_META).map(
+  (m) => m.verification
+);
+
+const EARTHMAT_TAGS: VerificationTag[] = Object.values(EARTHMAT_CLAUSE_META).map(
   (m) => m.verification
 );
 
@@ -120,9 +129,10 @@ export const CALCULATION_CATALOG: CalculationCatalogEntry[] = [
     title: "Earthmat Design",
     domain: "Electrical",
     standards: ["IEEE Std 80-2000", "CBIP 223"],
-    description: "Grid resistance (Rg), GPR, touch & step potential safety verification.",
-    clauseTags: ["VERIFIED"],
-    overallVerification: deriveWorstCaseVerification(["VERIFIED"]),
+    description: "SLG/DLG fault currents, 13 Table-1 conductor sizing, surface gravel derating, Sverak Rg, irregular L-grid Em/Es & 50/70 kg verification.",
+    clauseTags: EARTHMAT_TAGS,
+    overallVerification: deriveWorstCaseVerification(EARTHMAT_TAGS),
+    phase: 4,
   },
   {
     id: "airclearances",
@@ -210,8 +220,16 @@ export function deriveRuntimeReactorVerification(clauseIds: ReactorClearancesCla
   return deriveWorstCaseVerification(tags);
 }
 
+/**
+ * Derives the runtime worst-case verification tag for active Earthmat Design clause IDs.
+ */
+export function deriveRuntimeEarthmatVerification(clauseIds: EarthmatClauseId[]): VerificationTag {
+  const tags = clauseIds.map((id) => EARTHMAT_CLAUSE_META[id]?.verification ?? "NOT_YET_ASSESSED");
+  return deriveWorstCaseVerification(tags);
+}
+
 export function getCatalogEntry(id: ModuleId): CalculationCatalogEntry | undefined {
   return CALCULATION_CATALOG.find((entry) => entry.id === id);
 }
 
-export { AIR_CLEARANCES_REGISTRY, LIGHTNING_PROTECTION_REGISTRY, REACTOR_CLEARANCES_REGISTRY };
+export { AIR_CLEARANCES_REGISTRY, LIGHTNING_PROTECTION_REGISTRY, REACTOR_CLEARANCES_REGISTRY, EARTHMAT_REGISTRY };

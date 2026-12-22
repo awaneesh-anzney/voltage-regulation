@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import {
-  Zap, BarChart3, DollarSign, Shield, Network, ShieldAlert, Activity,
-  Cable, Sparkles, FileText, History, Home, Lock, Gauge, Scale, Compass,
-  ChevronDown, ChevronRight, PanelLeftClose, PanelLeft, Settings, FolderOpen, Maximize2, CloudLightning, Magnet
+  DollarSign, Shield, Network, ShieldAlert, Activity,
+  Cable, Sparkles, FileText, History, Home, Gauge, Scale, Compass,
+  ChevronDown, ChevronRight, PanelLeftClose, PanelLeft, FolderOpen, Maximize2, CloudLightning, Magnet
 } from "lucide-react";
 
 export type ModuleId =
@@ -60,7 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
     accent: "purple",
     emoji: "📊",
     items: [
-      { id: "ai",      label: "AI Insights",  icon: Sparkles },
+      { id: "ai",      label: "AI Insights",  icon: Sparkles, comingSoon: true },
       { id: "report",  label: "Report",       icon: FileText },
       { id: "history", label: "History",       icon: History },
     ],
@@ -220,9 +220,6 @@ export function Sidebar({ activeModule, onModuleChange, collapsed, onToggle }: S
         
         {!collapsed && (
           <div className="flex items-center gap-0.5 shrink-0">
-            <button className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-all cursor-pointer">
-              <Settings className="w-4 h-4" />
-            </button>
             <button
               onClick={onToggle}
               className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-all cursor-pointer"

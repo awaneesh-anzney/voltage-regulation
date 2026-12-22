@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import {
-  Shield, Play, CheckCircle2, XCircle, AlertTriangle, ArrowRightLeft
+  Shield, Play, CheckCircle2, XCircle, ArrowRightLeft
 } from "lucide-react";
 import { runNewtonRaphsonLoadFlow } from "@/lib/loadFlowSolver";
 import type { Bus, Branch, LoadFlowResult } from "@/lib/loadFlowSolver";
@@ -28,9 +28,6 @@ export function ContingencyCanvas({ buses, branches, baseMva }: {
     setIsRunning(true);
     const results: ContingencyCase[] = [];
 
-    // Base case
-    const baseResult = runNewtonRaphsonLoadFlow([...buses.map(b => ({ ...b }))], [...branches.map(b => ({ ...b }))], baseMva);
-
     // N-1: remove each branch one at a time
     for (let i = 0; i < branches.length; i++) {
       const reducedBranches = branches.filter((_, idx) => idx !== i);
@@ -45,11 +42,11 @@ export function ContingencyCanvas({ buses, branches, baseMva }: {
         result = null;
       }
 
-      const fromName = buses[branches[i].fromBus]?.name || `Bus ${branches[i].fromBus}`;
-      const toName = buses[branches[i].toBus]?.name || `Bus ${branches[i].toBus}`;
+      const fromName = buses.find((b) => b.id === branches[i].fromBus)?.name || `Bus ${branches[i].fromBus}`;
+      const toName = buses.find((b) => b.id === branches[i].toBus)?.name || `Bus ${branches[i].toBus}`;
 
-      const minV = result ? Math.min(...result.buses.map(b => b.v)) : 0;
-      const maxV = result ? Math.max(...result.buses.map(b => b.v)) : 0;
+      const minV = result && result.buses.length > 0 ? Math.min(...result.buses.map(b => b.v)) : 0;
+      const maxV = result && result.buses.length > 0 ? Math.max(...result.buses.map(b => b.v)) : 0;
       const totalLosses = result ? result.branches.reduce((a, b) => a + b.losses, 0) : 0;
       const pass = result !== null && result.converged && minV >= 0.90 && maxV <= 1.10;
 
@@ -92,7 +89,7 @@ export function ContingencyCanvas({ buses, branches, baseMva }: {
         </div>
         <button onClick={runContingency}
           disabled={isRunning || branches.length === 0}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-bold text-foreground bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-blue-500/20">
+          className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-blue-500/20">
           <Play className="w-3.5 h-3.5" />
           {isRunning ? "Running..." : "Run N-1 Analysis"}
         </button>

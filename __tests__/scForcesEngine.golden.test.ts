@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { computeSCForces, getDefaultInputs } from "../src/lib/scForcesEngine";
+import { computeSCForces, getDefaultInputs, type SCResults } from "../src/lib/scForcesEngine";
 import type { GoldenCase } from "../fixtures/goldenCase.types";
 
 const goldenCases: GoldenCase[] = JSON.parse(
@@ -39,9 +39,9 @@ describe("SC Forces — golden regression", () => {
         // Ffd is quarantined everywhere except the explicit DISABLED-guarantee case
         if (key === "Ffd" && c.name !== "ffd_disabled") return;
 
-        const actual = (result as any)[key];
+        const actual = result[key as keyof SCResults];
         if (typeof expectedValue === "number") {
-          expectClose(actual, expectedValue, key, c.name);
+          expectClose(actual as number, expectedValue, key, c.name);
         } else {
           expect(actual, `${key} mismatch in ${c.name}`).toEqual(expectedValue);
         }

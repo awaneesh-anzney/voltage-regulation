@@ -2,50 +2,30 @@
 
 import { useState, useMemo } from "react";
 import {
-  ShieldAlert, Settings2, AlertTriangle, CheckCircle2, XCircle,
-  Layers, Compass, Activity, ArrowRight, Sparkles, Check, RotateCcw,
-  Sliders, Info, HelpCircle, Eye, EyeOff, ShieldCheck, Zap
+  Settings2, AlertTriangle, CheckCircle2, XCircle,
+  Layers, Compass, Activity, Sparkles, Check, RotateCcw,
+  HelpCircle, ShieldCheck, Zap, FileText, GitCompareArrows
 } from "lucide-react";
 import {
   calculateEarthmat,
-  EarthmatInput,
-  EarthmatResult,
+  getEarthmatPreset,
   MATERIAL_DB,
-  MaterialProperties,
+  IEEE80_MATERIAL_DB,
+  SURFACE_MATERIAL_DB,
+  IEEE80_TABLE10_DF,
+  type EarthmatInput,
+  type EarthmatResult,
+  type EarthmatFaultMode,
+  type EarthmatPresetId,
 } from "@/lib/earthmatEngine";
+import { formatClauseDisplay } from "@/lib/clauseRegistry";
+import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 
 export function getDefaultEarthmatInputs(): EarthmatInput {
-  return {
-    Vs: 33.0,
-    Isc: 25.76,
-    IF: 6.814,
-    I_3I0: 6.814,
-    tc: 0.5,
-    ts: 0.5,
-    tf: 0.5,
-    L: 70.0,
-    B: 70.0,
-    rho: 400.0,
-    rho_s: 2500.0,
-    Hs: 0.102,
-    Ta: 40.0,
-    materialKey: "CCS_30", // Matches the 8-page PDF sheet default
-    conductorShape: "flat",
-    conductorWidth: 16.0,
-    conductorThickness: 4.0,
-    conductorDiameter: 10.0,
-    h: 0.5,
-    D: 7.0,
-    Neb: 20,
-    Leb: 0.0, // Sheet baseline has 0m
-    Sf: 0.6,
-    X_over_R: 15,
-    Cp: 1.0,
-    reproductionMode: false,
-  };
+  return getEarthmatPreset("33kv_substation", "physics");
 }
 
-// ─── Shared Input Field ───
+// ─── Shared Focus-Managed Number Input ───
 function InputField({
   label, value, unit, onChange, step = 1, min, max, tooltip
 }: {
@@ -61,18 +41,14 @@ function InputField({
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
 
-  if (!isFocused && localValue !== String(value)) {
-    setLocalValue(String(value));
-  }
-
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between">
-        <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+      <div className="flex items-center justify-between gap-1">
+        <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider truncate" title={label}>
           {label}
         </label>
         {tooltip && (
-          <span className="text-[10px] text-muted-foreground/70" title={tooltip}>
+          <span className="text-[10px] text-muted-foreground/70 shrink-0" title={tooltip}>
             <HelpCircle className="w-3 h-3 inline opacity-60" />
           </span>
         )}
@@ -91,9 +67,9 @@ function InputField({
             if (!isNaN(parsed)) onChange(parsed);
           }}
           onBlur={() => { setIsFocused(false); setLocalValue(String(value)); }}
-          className="flex-1 min-w-0 bg-card border border-border rounded-lg px-3 py-2 text-[13px] font-mono text-foreground focus:outline-none focus:border-blue-500/40 transition-colors"
+          className="flex-1 min-w-0 bg-card border border-border rounded-lg px-2.5 py-1.5 text-[12px] font-mono text-foreground focus:outline-none focus:border-blue-500/40 transition-colors"
         />
-        {unit && <span className="text-[11px] font-semibold text-muted-foreground px-2 py-1 bg-accent/50 rounded-md shrink-0">{unit}</span>}
+        {unit && <span className="text-[10px] font-semibold text-muted-foreground px-1.5 py-1 bg-accent/50 rounded border border-border/40 shrink-0">{unit}</span>}
       </div>
     </div>
   );
@@ -115,8 +91,9 @@ function Section({
   return (
     <div className="border-b border-border last:border-0">
       <button
+        type="button"
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-4 py-3 hover:bg-accent/30 transition-colors text-left"
+        className="w-full flex items-center justify-between px-4 py-3 hover:bg-accent/30 transition-colors text-left cursor-pointer"
       >
         <div className="flex items-center gap-2">
           <div className={`w-1 h-3 rounded-full ${accentColors[accent].split(" ")[1]} opacity-70`} />
@@ -126,7 +103,7 @@ function Section({
         </div>
         <span className="text-xs text-muted-foreground/60">{open ? "−" : "+"}</span>
       </button>
-      {open && <div className="px-4 pb-4 space-y-3.5">{children}</div>}
+      {open && <div className="px-4 pb-4 space-y-3">{children}</div>}
     </div>
   );
 }
@@ -161,7 +138,7 @@ function KPI({
         <span className="text-[11px] text-muted-foreground font-mono">{unit}</span>
       </div>
       {sublabel && <div className="text-[10px] text-muted-foreground/80 mt-1 font-mono truncate">{sublabel}</div>}
-      {margin && <div className={`text-[10px] font-mono mt-1 ${status === 'fail' ? 'text-red-400 font-semibold' : 'text-emerald-400 font-medium'}`}>{margin}</div>}
+      {margin && <div className={`text-[10px] font-mono mt-1 ${status === "fail" ? "text-red-400 font-semibold" : "text-emerald-400 font-medium"}`}>{margin}</div>}
     </div>
   );
 }
@@ -180,41 +157,32 @@ function Earthmat2DVisualizer({
   const Neb = inputs.Neb;
   const Leb = inputs.Leb;
 
-  // SVG dimensions
   const svgWidth = 420;
-  const svgHeight = 260;
+  const svgHeight = 255;
   const pad = 40;
-
-  // Scale grid into viewport
-  const maxDim = Math.max(L, B);
+  const maxDim = Math.max(L, B, 1);
   const scale = (Math.min(svgWidth - 2 * pad, svgHeight - 2 * pad)) / maxDim;
   const gridW = L * scale;
   const gridH = B * scale;
   const startX = (svgWidth - gridW) / 2;
   const startY = (svgHeight - gridH) / 2;
 
-  // Compute conductor line positions
   const xLines: number[] = [];
   for (let i = 0; i < nA; i++) {
-    const x = startX + (i * (gridW / (nA - 1 || 1)));
-    xLines.push(x);
+    xLines.push(startX + (i * (gridW / (nA - 1 || 1))));
   }
   const yLines: number[] = [];
   for (let j = 0; j < nB; j++) {
-    const y = startY + (j * (gridH / (nB - 1 || 1)));
-    yLines.push(y);
+    yLines.push(startY + (j * (gridH / (nB - 1 || 1))));
   }
 
-  // Generate ground rod positions along perimeter and corners
   const rodPoints: { x: number; y: number }[] = [];
   if (Neb > 0) {
-    // 4 corners always have rods
     rodPoints.push({ x: startX, y: startY });
     rodPoints.push({ x: startX + gridW, y: startY });
     rodPoints.push({ x: startX + gridW, y: startY + gridH });
     rodPoints.push({ x: startX, y: startY + gridH });
 
-    // Distribute remaining rods along perimeter
     const remaining = Math.max(0, Neb - 4);
     if (remaining > 0) {
       const perSide = Math.ceil(remaining / 4);
@@ -230,20 +198,20 @@ function Earthmat2DVisualizer({
 
   return (
     <div className="bg-card border border-border rounded-2xl p-4 relative overflow-hidden">
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-2">
           <Compass className="w-4 h-4 text-blue-400" />
           <h3 className="text-[12px] font-bold text-foreground uppercase tracking-wider">
-            2D Switchyard Earthmat Layout ({L}m × {B}m, Mesh D={D}m)
+            2D Switchyard Earthmat Layout ({L}m × {B}m, D = {D}m{results.step4.isIrregularArea ? `, A_eff = ${results.step4.A_area} m²` : ""})
           </h3>
         </div>
         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
           <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-blue-400 inline-block" /> Conductor Grid ({results.step4.Lc}m)
+            <span className="w-2.5 h-0.5 bg-blue-400 inline-block" /> Grid Lc ({results.step4.Lc.toFixed(0)} m)
           </span>
           <span className="flex items-center gap-1">
             <span className={`w-2 h-2 rounded-full inline-block ${Leb > 0 ? "bg-emerald-400" : "bg-red-400"}`} />
-            Rods ({Neb} × {Leb}m)
+            Rods ({Neb} × {Leb} m)
           </span>
         </div>
       </div>
@@ -251,30 +219,14 @@ function Earthmat2DVisualizer({
       <div className="w-full flex justify-center items-center py-2 bg-accent/10 rounded-xl border border-border/50">
         <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full max-w-[520px] h-auto select-none">
           <defs>
-            <filter id="rodGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="2" result="blur" />
-              <feComposite in="SourceGraphic" in2="blur" operator="over" />
-            </filter>
             <linearGradient id="gridFill" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.05" />
-              <stop offset="100%" stopColor="#14b8a6" stopOpacity="0.08" />
+              <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.06" />
+              <stop offset="100%" stopColor="#14b8a6" stopOpacity="0.10" />
             </linearGradient>
           </defs>
 
-          {/* Substation Surface Layer / Footprint */}
-          <rect
-            x={startX}
-            y={startY}
-            width={gridW}
-            height={gridH}
-            fill="url(#gridFill)"
-            stroke="#3b82f6"
-            strokeWidth="2"
-            strokeDasharray="none"
-            rx="4"
-          />
+          <rect x={startX} y={startY} width={gridW} height={gridH} fill="url(#gridFill)" stroke="#3b82f6" strokeWidth="2" rx="4" />
 
-          {/* Vertical Grid Conductors (Lengthwise) */}
           {xLines.map((x, i) => (
             <line
               key={`x-${i}`}
@@ -283,12 +235,11 @@ function Earthmat2DVisualizer({
               x2={x}
               y2={startY + gridH}
               stroke="#60a5fa"
-              strokeWidth={i === 0 || i === xLines.length - 1 ? "1.5" : "0.75"}
-              strokeOpacity={i === 0 || i === xLines.length - 1 ? 0.9 : 0.6}
+              strokeWidth={i === 0 || i === xLines.length - 1 ? "1.5" : "0.7"}
+              strokeOpacity={i === 0 || i === xLines.length - 1 ? 0.9 : 0.55}
             />
           ))}
 
-          {/* Horizontal Grid Conductors (Breadthwise) */}
           {yLines.map((y, j) => (
             <line
               key={`y-${j}`}
@@ -297,35 +248,25 @@ function Earthmat2DVisualizer({
               x2={startX + gridW}
               y2={y}
               stroke="#60a5fa"
-              strokeWidth={j === 0 || j === yLines.length - 1 ? "1.5" : "0.75"}
-              strokeOpacity={j === 0 || j === yLines.length - 1 ? 0.9 : 0.6}
+              strokeWidth={j === 0 || j === yLines.length - 1 ? "1.5" : "0.7"}
+              strokeOpacity={j === 0 || j === yLines.length - 1 ? 0.9 : 0.55}
             />
           ))}
 
-          {/* Ground Rod Electrodes */}
           {rodPoints.slice(0, Neb).map((pt, k) => (
-            <g key={`rod-${k}`} filter="url(#rodGlow)">
-              <circle
-                cx={pt.x}
-                cy={pt.y}
-                r="4.5"
-                fill={Leb > 0 ? "#10b981" : "#ef4444"}
-                stroke="#ffffff"
-                strokeWidth="1.2"
-              />
-              <circle
-                cx={pt.x}
-                cy={pt.y}
-                r="8"
-                fill={Leb > 0 ? "#10b981" : "#ef4444"}
-                fillOpacity="0.25"
-              />
-            </g>
+            <circle
+              key={`rod-${k}`}
+              cx={pt.x}
+              cy={pt.y}
+              r="3.8"
+              fill={Leb > 0 ? "#10b981" : "#ef4444"}
+              stroke="#ffffff"
+              strokeWidth="1"
+            />
           ))}
 
-          {/* Dimension Callouts */}
           <text x={startX + gridW / 2} y={startY - 12} textAnchor="middle" fill="#94a3b8" fontSize="11" fontFamily="monospace">
-            Length L = {L} m ({nA} conductors @ {D}m)
+            Lx = {L} m ({nA} lines @ {D} m)
           </text>
           <text
             x={startX - 14}
@@ -336,16 +277,17 @@ function Earthmat2DVisualizer({
             fontFamily="monospace"
             transform={`rotate(-90 ${startX - 14} ${startY + gridH / 2})`}
           >
-            Breadth B = {B} m ({nB} conductors)
+            Ly = {B} m ({nB} lines)
           </text>
         </svg>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-3 border-t border-border text-[11px] font-mono text-muted-foreground">
-        <div>Total Length (LT): <span className="text-foreground font-semibold">{results.step4.LT} m</span></div>
-        <div>Grid Conductor (Lc): <span className="text-foreground font-semibold">{results.step4.Lc} m</span></div>
-        <div>Ground Rods (LR): <span className="text-foreground font-semibold">{results.step4.LR} m</span></div>
-        <div>Perimeter (Lp): <span className="text-foreground font-semibold">{results.step4.Lp} m</span></div>
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-3 pt-3 border-t border-border text-[11px] font-mono text-muted-foreground">
+        <div>Total (LT): <span className="text-foreground font-semibold">{results.step4.LT.toFixed(0)} m</span></div>
+        <div>Grid (Lc): <span className="text-foreground font-semibold">{results.step4.Lc.toFixed(0)} m</span></div>
+        <div>Rods (LR): <span className="text-foreground font-semibold">{results.step4.LR.toFixed(0)} m</span></div>
+        <div>Perimeter: <span className="text-foreground font-semibold">{results.step4.Lp.toFixed(1)} m</span></div>
+        <div>Diag (Dm): <span className="text-foreground font-semibold">{results.step4.Dm.toFixed(1)} m</span></div>
       </div>
     </div>
   );
@@ -359,11 +301,12 @@ export function EarthmatCanvas({
   inputs: EarthmatInput;
   onApplyOptimization?: (partial: Partial<EarthmatInput>) => void;
 }) {
-  const [activeTab, setActiveTab] = useState<"overview" | "steps" | "materials" | "mitigations">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "steps" | "materials" | "trace">("overview");
   const [weightKg, setWeightKg] = useState<50 | 70>(70);
 
   const results = useMemo(() => calculateEarthmat(inputs), [inputs]);
   const verdict = results.verdict;
+  const activeDb = inputs.standardMode === "ieee80_2000" ? IEEE80_MATERIAL_DB : MATERIAL_DB;
 
   const isTouchSafe = weightKg === 70 ? verdict.touchSafe70 : verdict.touchSafe50;
   const isStepSafe = weightKg === 70 ? verdict.stepSafe70 : verdict.stepSafe50;
@@ -375,35 +318,43 @@ export function EarthmatCanvas({
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto pb-24">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
-            <Compass className="w-5 h-5 text-blue-500" />
-            Switchyard Earthmat & Grounding Design
-          </h1>
-          <p className="text-[13px] text-muted-foreground mt-1">
-            AC Substation Grounding Design & Safety Verification as per ANSI/IEEE Std 80-2000 & CBIP Publication 223
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-card border border-border rounded-2xl p-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
+              <Compass className="w-5 h-5 text-blue-500" />
+              Switchyard Earthmat &amp; Earthing Design
+            </h1>
+            <VerificationBadge tag={results.worstCaseVerification} />
+            <span
+              title="Phase 4 uses IEEE Std 80-2000 exact Eq. 79 decrement exp(-2*tf/tau) and exact Table-1 conductor properties when IEEE 80-2000 mode is active."
+              className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/12 border border-blue-500/30 text-blue-400 cursor-help"
+            >
+              {results.step2.materialTableUsed === "IEEE80_2000"
+                ? "Corrected from IEEE 80-2000 Eq. 79 / Table-1"
+                : "Legacy Compatibility Mode"}
+            </span>
+          </div>
+          <p className="text-[12.5px] text-muted-foreground">
+            {inputs.Vs} kV Substation · ρ = {inputs.rho} Ω·m · ρs = {inputs.rho_s} Ω·m · Mode:{" "}
+            <strong className="text-foreground">{inputs.reproductionMode ? "PDF Reproduction" : "Rigorous Physics"}</strong>
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-card border border-border p-1 rounded-xl self-start sm:self-auto">
-          <span className="text-[11px] text-muted-foreground font-semibold px-2">Body Weight:</span>
-          <button
-            onClick={() => setWeightKg(50)}
-            className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors ${
-              weightKg === 50 ? "bg-blue-500 text-white" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            50 kg (k=0.116)
-          </button>
-          <button
-            onClick={() => setWeightKg(70)}
-            className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors ${
-              weightKg === 70 ? "bg-blue-500 text-white" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            70 kg (k=0.157)
-          </button>
+        <div className="flex items-center gap-2 bg-accent/30 border border-border p-1 rounded-xl self-start lg:self-auto shrink-0">
+          <span className="text-[11px] text-muted-foreground font-semibold px-2">Weight:</span>
+          {([50, 70] as const).map((w) => (
+            <button
+              key={w}
+              type="button"
+              onClick={() => setWeightKg(w)}
+              className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
+                weightKg === w ? "bg-blue-500 text-white" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {w} kg ({w === 50 ? "0.116" : "0.157"})
+            </button>
+          ))}
         </div>
       </div>
 
@@ -411,56 +362,62 @@ export function EarthmatCanvas({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KPI
           label="Mesh Touch Potential (Em)"
-          value={`${results.step8.Em.toFixed(1)}`}
+          value={results.step8.Em.toFixed(1)}
           unit="V"
           status={isTouchSafe ? "pass" : "fail"}
-          sublabel={`Tolerable Etouch = ${touchLimit.toFixed(1)} V`}
+          sublabel={`Limit Etouch${weightKg} = ${touchLimit.toFixed(1)} V`}
           margin={touchMargin >= 0 ? `+${touchMargin.toFixed(1)} V margin` : `${touchMargin.toFixed(1)} V (Exceeded!)`}
         />
         <KPI
           label="Step Potential (Es)"
-          value={`${results.step8.Es.toFixed(1)}`}
+          value={results.step8.Es.toFixed(1)}
           unit="V"
           status={isStepSafe ? "pass" : "fail"}
-          sublabel={`Tolerable Estep = ${stepLimit.toFixed(1)} V`}
-          margin={`+${stepMargin.toFixed(1)} V margin`}
+          sublabel={`Limit Estep${weightKg} = ${stepLimit.toFixed(1)} V`}
+          margin={stepMargin >= 0 ? `+${stepMargin.toFixed(1)} V margin` : `${stepMargin.toFixed(1)} V (Exceeded!)`}
         />
         <KPI
           label="Grid Resistance (Rg)"
-          value={`${results.step5.Rg.toFixed(3)}`}
+          value={results.step5.Rg.toFixed(3)}
           unit="Ω"
           status={results.step5.isBelowTarget ? "pass" : "warn"}
-          sublabel={results.step5.isBelowTarget ? "≤ 1.0 Ω guideline" : "Target ≤ 1.0 Ω (Informational)"}
-          margin={`Theoretical: ${results.step5.Rg_theoretical.toFixed(3)} Ω`}
+          sublabel={`GPR = ${results.step7.GPR.toFixed(0)} V (IG = ${(results.step6.IG / 1000).toFixed(2)} kA)`}
+          margin={`Sverak theoretical: ${results.step5.Rg_theoretical.toFixed(3)} Ω`}
         />
         <KPI
           label="Conductor Thermal Sizing"
-          value={`${results.step2.A_selected_mm2}`}
+          value={results.step2.A_selected_mm2.toFixed(0)}
           unit="mm²"
           status={results.step2.isConductorSafe ? "pass" : "fail"}
-          sublabel={`Req. A_req = ${results.step2.A_req_mm2.toFixed(1)} mm²`}
-          margin={results.step2.isConductorSafe ? "Withstands short circuit" : "Conductor fails thermal check!"}
+          sublabel={`Req A = ${results.step2.A_req_mm2.toFixed(1)} mm² (Kf=${results.step2.Kf_used})`}
+          margin={results.step2.isConductorSafe ? "Thermally adequate" : "Fails thermal withstand!"}
         />
       </div>
 
-      {/* Active Warnings or Auto-Optimization Banner */}
+      {/* Warnings Strip */}
+      {verdict.warnings.length > 0 && (
+        <div className="bg-amber-500/8 border border-amber-500/25 rounded-xl p-3.5 space-y-1">
+          {verdict.warnings.map((w, i) => (
+            <div key={i} className="flex items-start gap-2 text-[11.5px] text-amber-300/90">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+              <span>{w}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Auto-Optimization Banner */}
       {!verdict.overallSafe70 && results.recommendations && results.recommendations.length > 0 && (
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-5 space-y-4">
-          <div className="flex items-start justify-between">
+          <div className="flex items-start justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2 text-red-400 font-bold text-[14px]">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <span>Safety Check Failed: Attainable Touch Potential Exceeds Tolerable Limit!</span>
+              <span>Safety Check Failed: Attainable Mesh/Step Potential Exceeds Tolerable Limit!</span>
             </div>
             <span className="text-[11px] font-mono font-bold bg-red-500/20 text-red-300 px-2.5 py-1 rounded-md">
-              IEEE 80 Clause 16 Action Required
+              Design Iteration Required
             </span>
           </div>
-
-          <p className="text-[12px] text-muted-foreground leading-relaxed">
-            Mesh voltage (<span className="text-foreground font-mono font-bold">{results.step8.Em.toFixed(1)} V</span>) exceeds
-            tolerable limit (<span className="text-foreground font-mono font-bold">{results.step3.Etouch70.toFixed(1)} V</span>).
-            Select a verified auto-optimization strategy below to instantly bring the grid into safety compliance:
-          </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
             {results.recommendations.map((rec, i) => (
@@ -477,8 +434,9 @@ export function EarthmatCanvas({
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => onApplyOptimization && onApplyOptimization(rec.parameters)}
-                  className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 rounded-lg text-[11px] font-bold transition-colors"
+                  className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Apply Mitigation</span>
@@ -490,88 +448,147 @@ export function EarthmatCanvas({
       )}
 
       {/* Tabs Bar */}
-      <div className="flex border-b border-border space-x-6 text-[13px] font-medium">
-        <button
-          onClick={() => setActiveTab("overview")}
-          className={`pb-3 font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === "overview" ? "border-b-2 border-blue-500 text-blue-400" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Compass className="w-4 h-4" />
-          <span>Grid Layout & Visualizer</span>
-        </button>
-        <button
-          onClick={() => setActiveTab("steps")}
-          className={`pb-3 font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === "steps" ? "border-b-2 border-blue-500 text-blue-400" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Activity className="w-4 h-4" />
-          <span>Step-by-Step IEEE 80 Breakdown</span>
-        </button>
-        <button
-          onClick={() => setActiveTab("materials")}
-          className={`pb-3 font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === "materials" ? "border-b-2 border-blue-500 text-blue-400" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          <span>Conductor & Materials DB</span>
-        </button>
+      <div className="flex border-b border-border space-x-5 text-[13px] font-medium overflow-x-auto no-scrollbar">
+        {(
+          [
+            { id: "overview", label: "Layout & Rod Comparison", icon: Compass },
+            { id: "steps", label: "IEEE 80 Step Breakdown", icon: Activity },
+            { id: "materials", label: "Standard Reference Tables", icon: Layers },
+            { id: "trace", label: "Equation Verification Trace", icon: FileText },
+          ] as const
+        ).map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`pb-3 font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                activeTab === t.id ? "border-b-2 border-blue-500 text-blue-400" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Tab 1: 2D Visualizer & Overview */}
+      {/* Tab 1: Overview Visualizer & With/Without Rod Side-by-Side Comparison */}
       {activeTab === "overview" && (
         <div className="space-y-6">
           <Earthmat2DVisualizer inputs={inputs} results={results} />
 
+          {/* With Rods vs Without Rods Matrix (Workbook p. 10 & p. 15) */}
+          <div className="bg-card border border-border rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between flex-wrap gap-2">
+              <h3 className="text-[12px] font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
+                <GitCompareArrows className="w-4 h-4 text-teal-400" />
+                Grid Performance Comparison: Without Rods vs With Rods (50 kg &amp; 70 kg)
+              </h3>
+              <span className="text-[10.5px] font-mono text-muted-foreground">
+                50 kg Etouch = {results.step3.Etouch50.toFixed(1)} V · 70 kg Etouch = {results.step3.Etouch70.toFixed(1)} V
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[12px]">
+                <thead className="bg-accent/40 text-muted-foreground text-[10px] uppercase tracking-wider">
+                  <tr>
+                    <th className="text-left p-3">Configuration</th>
+                    <th className="text-right p-3">LT (m)</th>
+                    <th className="text-right p-3">Rg (Ω)</th>
+                    <th className="text-right p-3">Kii</th>
+                    <th className="text-right p-3">Km</th>
+                    <th className="text-right p-3">Em (V)</th>
+                    <th className="text-right p-3">Es (V)</th>
+                    <th className="text-center p-3">50 kg Verdict</th>
+                    <th className="text-center p-3">70 kg Verdict</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border font-mono">
+                  {[results.rodComparison.withoutRods, results.rodComparison.withRods].map((row, idx) => (
+                    <tr key={idx}>
+                      <td className="p-3 font-sans font-semibold text-foreground">{row.label}</td>
+                      <td className="p-3 text-right">{row.LT_m.toFixed(0)}</td>
+                      <td className="p-3 text-right">{row.Rg_ohm.toFixed(3)}</td>
+                      <td className="p-3 text-right">{row.Kii.toFixed(3)}</td>
+                      <td className="p-3 text-right">{row.Km.toFixed(4)}</td>
+                      <td className="p-3 text-right font-bold">{row.Em_V.toFixed(2)}</td>
+                      <td className="p-3 text-right">{row.Es_V.toFixed(2)}</td>
+                      <td className="p-3 text-center">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${row.touchSafe50 && row.stepSafe50 ? "bg-emerald-500/15 text-emerald-400" : "bg-red-500/15 text-red-400"}`}>
+                          {row.touchSafe50 && row.stepSafe50 ? "PASS" : "MODIFY"}
+                        </span>
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${row.touchSafe70 && row.stepSafe70 ? "bg-emerald-500/15 text-emerald-400" : "bg-red-500/15 text-red-400"}`}>
+                          {row.touchSafe70 && row.stepSafe70 ? "PASS" : "MODIFY"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-card border border-border rounded-xl p-4 space-y-3">
+            <div className="bg-card border border-border rounded-xl p-4 space-y-2.5">
               <h3 className="text-[13px] font-bold text-foreground flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                Ground Potential Rise & Fault Currents
+                GPR &amp; Fault Current Breakdown
               </h3>
-              <div className="space-y-2 text-[12px]">
-                <div className="flex justify-between py-1.5 border-b border-border font-mono">
+              <div className="space-y-1.5 text-[12px] font-mono">
+                <div className="flex justify-between py-1 border-b border-border/60">
                   <span className="text-muted-foreground">Ground Potential Rise (GPR):</span>
-                  <span className="text-foreground font-bold">{results.step7.GPR.toFixed(1)} V</span>
+                  <span className="text-foreground font-bold">{results.step7.GPR.toFixed(2)} V</span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border font-mono">
+                <div className="flex justify-between py-1 border-b border-border/60">
+                  <span className="text-muted-foreground">Base Fault Current (3I0):</span>
+                  <span className="text-foreground">{results.step6.baseCurrentUsed_A.toFixed(1)} A</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-border/60">
                   <span className="text-muted-foreground">Symmetrical Grid Current (Ig):</span>
                   <span className="text-foreground">{results.step6.Ig.toFixed(1)} A</span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border font-mono">
+                <div className="flex justify-between py-1 border-b border-border/60">
                   <span className="text-muted-foreground">Maximum Grid Current (IG):</span>
                   <span className="text-foreground font-bold">{results.step6.IG.toFixed(1)} A</span>
                 </div>
-                <div className="flex justify-between py-1.5 font-mono">
+                <div className="flex justify-between py-1">
                   <span className="text-muted-foreground">Decrement Factor (Df):</span>
-                  <span className="text-foreground">{results.step6.Df.toFixed(3)} (X/R = {inputs.X_over_R})</span>
+                  <span className="text-foreground">{results.step6.Df.toFixed(4)} ({results.step6.dfFormulaUsed})</span>
                 </div>
               </div>
             </div>
 
-            <div className="bg-card border border-border rounded-xl p-4 space-y-3">
+            <div className="bg-card border border-border rounded-xl p-4 space-y-2.5">
               <h3 className="text-[13px] font-bold text-foreground flex items-center gap-2">
                 <Zap className="w-4 h-4 text-blue-400" />
-                Geometric & Mesh Weighting Factors
+                Geometric &amp; Mesh Weighting Factors
               </h3>
-              <div className="space-y-2 text-[12px]">
-                <div className="flex justify-between py-1.5 border-b border-border font-mono">
-                  <span className="text-muted-foreground">Geometry Factor (n):</span>
+              <div className="space-y-1.5 text-[12px] font-mono">
+                <div className="flex justify-between py-1 border-b border-border/60">
+                  <span className="text-muted-foreground">Sub-factors (na / nb / nc / nd):</span>
+                  <span className="text-foreground">
+                    {results.step8.na.toFixed(2)} / {results.step8.nb.toFixed(2)} / {results.step8.nc.toFixed(3)} / {results.step8.nd.toFixed(3)}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-border/60">
+                  <span className="text-muted-foreground">Composite Geometry Factor (n):</span>
                   <span className="text-foreground font-bold">{results.step8.n.toFixed(2)}</span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border font-mono">
-                  <span className="text-muted-foreground">Geometry Correction (Ki):</span>
-                  <span className="text-foreground">{results.step8.Ki.toFixed(3)}</span>
+                <div className="flex justify-between py-1 border-b border-border/60">
+                  <span className="text-muted-foreground">Irregularity / Depth (Ki / Kh / Kii):</span>
+                  <span className="text-foreground">{results.step8.Ki.toFixed(3)} / {results.step8.Kh.toFixed(3)} / {results.step8.Kii.toFixed(3)}</span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-border font-mono">
-                  <span className="text-muted-foreground">Mesh Spacing Factor (Km):</span>
-                  <span className="text-foreground font-bold">{results.step8.Km.toFixed(4)}</span>
+                <div className="flex justify-between py-1 border-b border-border/60">
+                  <span className="text-muted-foreground">Mesh &amp; Step Factors (Km / Ks):</span>
+                  <span className="text-foreground font-bold">{results.step8.Km.toFixed(4)} / {results.step8.Ks.toFixed(4)}</span>
                 </div>
-                <div className="flex justify-between py-1.5 font-mono">
-                  <span className="text-muted-foreground">Step Spacing Factor (Ks):</span>
-                  <span className="text-foreground font-bold">{results.step8.Ks.toFixed(4)}</span>
+                <div className="flex justify-between py-1">
+                  <span className="text-muted-foreground">Effective Lengths (LM / LS):</span>
+                  <span className="text-foreground">{results.step8.Lm.toFixed(2)} m / {results.step8.Ls.toFixed(2)} m</span>
                 </div>
               </div>
             </div>
@@ -579,68 +596,66 @@ export function EarthmatCanvas({
         </div>
       )}
 
-      {/* Tab 2: Step-by-Step IEEE 80 Breakdown */}
+      {/* Tab 2: Step-by-Step Breakdown */}
       {activeTab === "steps" && (
         <div className="space-y-4">
+          {results.step1Fault && results.step1Fault.applicable && (
+            <div className="bg-card border border-border rounded-xl p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="w-5 h-5 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center font-bold text-[11px] font-mono">1</span>
+                <h4 className="text-[13px] font-bold text-foreground">Sequence Fault Current &amp; Transformer Transfer</h4>
+              </div>
+              <ul className="space-y-1.5 pl-7 text-[12px] font-mono text-muted-foreground">
+                <li className="list-disc">SLG Fault (3I0): I0 = {results.step1Fault.I0_lg_A.toFixed(2)} A, If = {results.step1Fault.If_lg_A.toFixed(2)} A (X/R = {results.step1Fault.XR_lg.toFixed(2)})</li>
+                <li className="list-disc">DLG Fault (3I0): I0 = {results.step1Fault.I0_llg_A.toFixed(2)} A, If = {results.step1Fault.If_llg_A.toFixed(2)} A</li>
+                {results.step1Fault.lvTransferApplicable && results.step1Fault.I0_lv_A !== null && (
+                  <li className="list-disc">
+                    LV Side Transferred Fault: R11 = {results.step1Fault.R11_ohm?.toFixed(3)} Ω, X11 = {results.step1Fault.X11_ohm?.toFixed(3)} Ω → I0 = {results.step1Fault.I0_lv_A.toFixed(2)} A, 3I0 = {results.step1Fault.If_lv_A?.toFixed(2)} A (X/R = {results.step1Fault.XR_lv?.toFixed(2)})
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
+
           {[
             {
               num: 2,
-              title: "Conductor Thermal Sizing (IEEE 80 Eq. 41)",
+              title: "Conductor Thermal Sizing & Value Engineering",
               details: [
-                `Inferred zero-resistance temp constant K0 = ${results.step2.K0.toFixed(2)} °C`,
-                `Thermal capacity per volume TCAP = ${results.step2.TCAP.toFixed(2)} J/(cm³·°C)`,
-                `Calculated required area: ${results.step2.Akcmil.toFixed(2)} kcmil (${results.step2.A_req_mm2.toFixed(2)} mm²)`,
-                `Selected conductor area: ${results.step2.A_selected_mm2} mm² (${results.step2.isConductorSafe ? "SAFE" : "INADEQUATE"})`,
+                `Material: ${results.material.name} (${results.step2.materialTableUsed}) · K0 = ${results.step2.K0.toFixed(2)} °C, TCAP = ${results.step2.TCAP} J/(cm³·°C), Kf = ${results.step2.Kf_used}`,
+                `Required area: ${results.step2.Akcmil.toFixed(2)} kcmil (${results.step2.A_req_mm2.toFixed(2)} mm² / SI ${results.step2.A_req_mm2_si.toFixed(2)} mm²)`,
+                `Selected area: ${results.step2.A_selected_mm2.toFixed(1)} mm² (Effective after corrosion: ${results.step2.effectiveArea_mm2.toFixed(1)} mm² → ${results.step2.isConductorSafe ? "SAFE" : "INADEQUATE"})`,
+                ...(results.step2.valueEngineering
+                  ? [`Value Engineering Check (Tm=${results.step2.valueEngineering.Tm_C}°C, Ta=${results.step2.valueEngineering.Ta_C}°C): Req = ${results.step2.valueEngineering.A_req_mm2.toFixed(2)} mm² (Ø ${results.step2.valueEngineering.d_calc_mm.toFixed(2)} mm vs selected ${results.step2.valueEngineering.d_selected_mm.toFixed(1)} mm)`]
+                  : []),
               ],
             },
             {
               num: 3,
-              title: "Tolerable Touch & Step Potentials (IEEE 80 Eq. 27)",
+              title: "Surface Reflection Factor & Tolerable Potentials",
               details: [
-                `Surface reflection derating factor Cs = ${results.step3.Cs.toFixed(3)} (Hs = ${inputs.Hs}m, ρ = ${inputs.rho} Ω·m, ρs = ${inputs.rho_s} Ω·m)`,
-                `50 kg person: Etouch50 = ${results.step3.Etouch50.toFixed(1)} V, Estep50 = ${results.step3.Estep50.toFixed(1)} V`,
-                `70 kg person: Etouch70 = ${results.step3.Etouch70.toFixed(1)} V, Estep70 = ${results.step3.Estep70.toFixed(1)} V`,
-              ],
-            },
-            {
-              num: 4,
-              title: "Initial Switchyard Grid Geometry",
-              details: [
-                `Grid Dimensions: L = ${inputs.L} m, B = ${inputs.B} m (Area A = ${results.step4.A_area} m²)`,
-                `Conductors: nA = ${results.step4.nA} lengthwise, nB = ${results.step4.nB} breadthwise at D = ${inputs.D} m spacing`,
-                `Horizontal grid length Lc = ${results.step4.Lc} m, Ground rods length LR = ${results.step4.LR} m`,
-                `Total buried conductor length LT = ${results.step4.LT} m`,
+                `Reflection K = ${results.step3.reflectionK.toFixed(3)}, Derating Cs = ${results.step3.Cs.toFixed(4)} (Hs = ${inputs.Hs} m, ρ = ${inputs.rho} Ω·m, ρs = ${inputs.rho_s} Ω·m)`,
+                `50 kg criteria: Etouch50 = ${results.step3.Etouch50.toFixed(2)} V, Estep50 = ${results.step3.Estep50.toFixed(2)} V`,
+                `70 kg criteria: Etouch70 = ${results.step3.Etouch70.toFixed(2)} V, Estep70 = ${results.step3.Estep70.toFixed(2)} V`,
               ],
             },
             {
               num: 5,
-              title: "Grid Resistance Determination (Sverak's Formula, IEEE 80 Eq. 52)",
+              title: "Grid Geometry, Resistance (Rg) & Maximum Grid Current (IG)",
               details: [
-                `Term 1 (1/LT) = ${(1 / results.step4.LT).toFixed(6)}`,
-                `Term 2 (1/√(20A) * [1 + 1/(1 + h√(20/A))]) = ${results.step5.term2.toFixed(6)}`,
-                `Theoretical Sverak Rg = ${results.step5.Rg_theoretical.toFixed(3)} Ω`,
-                inputs.reproductionMode && inputs.overrideRg ? `Active (Sheet override) Rg = ${results.step5.Rg.toFixed(3)} Ω` : `Active Rg = ${results.step5.Rg.toFixed(3)} Ω`,
-              ],
-            },
-            {
-              num: 6,
-              title: "Maximum Grid Current (IG)",
-              details: [
-                `Division factor Sf = ${inputs.Sf}, Base fault current = ${results.step6.baseCurrentUsed_A} A`,
-                `Symmetrical grid current Ig = ${results.step6.Ig.toFixed(1)} A`,
-                `Decrement factor Df = ${results.step6.Df.toFixed(3)} (X/R = ${inputs.X_over_R}, tf = ${inputs.tf}s)`,
-                `Maximum grid current IG = Cp × Df × Ig = ${results.step6.IG.toFixed(1)} A`,
+                `Span: Lx = ${inputs.L} m × Ly = ${inputs.B} m (Enclosed Area A = ${results.step4.A_area} m²${results.step4.isIrregularArea ? ", Irregular/L-Grid" : ""})`,
+                `Conductors: Lc = ${results.step4.Lc} m + Rods LR = ${results.step4.LR} m → LT = ${results.step4.LT} m`,
+                `Sverak Grid Resistance Rg = ${results.step5.Rg.toFixed(3)} Ω (Theoretical ${results.step5.Rg_theoretical.toFixed(3)} Ω)`,
+                `Grid Current IG = ${results.step6.IG.toFixed(1)} A · GPR = ${results.step7.GPR.toFixed(2)} V`,
               ],
             },
             {
               num: 8,
-              title: "Mesh (Em) and Step (Es) Potentials (IEEE 80 Eq. 81 & 87)",
+              title: "Mesh (Em) & Step (Es) Voltages Verification",
               details: [
-                `Depth factor Kh = ${results.step8.Kh.toFixed(3)}, Inner conductor factor Kii = ${results.step8.Kii.toFixed(4)}`,
-                `Spacing factor for mesh Km = ${results.step8.Km.toFixed(4)}, Step spacing factor Ks = ${results.step8.Ks.toFixed(4)}`,
-                `Effective length for mesh Lm = ${results.step8.Lm.toFixed(1)} m, for step Ls = ${results.step8.Ls.toFixed(1)} m`,
-                `Mesh Potential Em = (ρ × Km × Ki × IG) / Lm = ${results.step8.Em.toFixed(1)} V`,
-                `Step Potential Es = (ρ × Ks × Ki × IG) / Ls = ${results.step8.Es.toFixed(1)} V`,
+                `Geometry: na=${results.step8.na.toFixed(2)}, nb=${results.step8.nb.toFixed(2)}, nc=${results.step8.nc.toFixed(3)}, nd=${results.step8.nd.toFixed(3)} → n = ${results.step8.n.toFixed(2)}, Ki = ${results.step8.Ki.toFixed(3)}`,
+                `Mesh Em = ${results.step8.Em.toFixed(2)} V (No Rods: ${results.rodComparison.withoutRods.Em_V.toFixed(2)} V · With Rods: ${results.rodComparison.withRods.Em_V.toFixed(2)} V)`,
+                `Step Es = ${results.step8.Es.toFixed(2)} V (Ls = ${results.step8.Ls.toFixed(2)} m)`,
               ],
             },
           ].map((s) => (
@@ -661,44 +676,145 @@ export function EarthmatCanvas({
         </div>
       )}
 
-      {/* Tab 3: Materials Database */}
+      {/* Tab 3: Reference Tables (Conductor Materials, Surface Rock, Decrement Df) */}
       {activeTab === "materials" && (
-        <div className="bg-card border border-border rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-border">
-            <h3 className="text-[13px] font-bold text-foreground">IEEE Std 80-2000 Table 1 — Conductor Materials</h3>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Physical constants and thermal parameters for earthing grid sizing</p>
+        <div className="space-y-5">
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="p-4 border-b border-border flex items-center justify-between">
+              <div>
+                <h3 className="text-[13px] font-bold text-foreground">
+                  Conductor Materials ({results.step2.materialTableUsed === "IEEE80_2000" ? "IEEE Std 80-2000 Standard Values" : "Legacy Compatibility Values"})
+                </h3>
+                <p className="text-[11px] text-muted-foreground mt-0.5">All 13 IEEE 80 conductor constants including Kf</p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[12px] text-left">
+                <thead className="bg-accent/30 text-muted-foreground uppercase text-[10px] font-bold">
+                  <tr>
+                    <th className="p-3">Material</th>
+                    <th className="p-3 text-right">Cond (%)</th>
+                    <th className="p-3 text-right">αr (1/°C)</th>
+                    <th className="p-3 text-right">ρr (µΩ·cm)</th>
+                    <th className="p-3 text-right">Tm (°C)</th>
+                    <th className="p-3 text-right">K0 (°C)</th>
+                    <th className="p-3 text-right">TCAP</th>
+                    <th className="p-3 text-right">Kf</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border font-mono">
+                  {Object.entries(activeDb).map(([key, mat]) => {
+                    const isSelected = key === inputs.materialKey;
+                    return (
+                      <tr key={key} className={isSelected ? "bg-blue-500/10 text-foreground font-bold" : "text-muted-foreground hover:bg-accent/20"}>
+                        <td className="p-3 flex items-center gap-1.5 font-sans">
+                          {isSelected && <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
+                          <span>{mat.name}</span>
+                        </td>
+                        <td className="p-3 text-right">{mat.conductivityPct?.toFixed(1) ?? "—"}</td>
+                        <td className="p-3 text-right">{mat.alpha_r}</td>
+                        <td className="p-3 text-right">{mat.rho_r}</td>
+                        <td className="p-3 text-right">{mat.Tm}</td>
+                        <td className="p-3 text-right">{mat.K0}</td>
+                        <td className="p-3 text-right">{mat.TCAP}</td>
+                        <td className="p-3 text-right">{mat.Kf?.toFixed(2) ?? "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-[12px] text-left">
-              <thead className="bg-accent/30 text-muted-foreground uppercase text-[10px] font-bold">
-                <tr>
-                  <th className="p-3">Material</th>
-                  <th className="p-3">αr (1/°C)</th>
-                  <th className="p-3">ρr (µΩ·cm)</th>
-                  <th className="p-3">Tm (°C)</th>
-                  <th className="p-3">K0 (°C)</th>
-                  <th className="p-3">TCAP (J/cm³·°C)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border font-mono">
-                {Object.entries(MATERIAL_DB).map(([key, mat]) => {
-                  const isSelected = key === inputs.materialKey;
-                  return (
-                    <tr key={key} className={isSelected ? "bg-blue-500/10 text-foreground font-bold" : "text-muted-foreground hover:bg-accent/20"}>
-                      <td className="p-3 flex items-center gap-1.5">
-                        {isSelected && <Check className="w-3.5 h-3.5 text-blue-400" />}
-                        <span>{mat.name}</span>
-                      </td>
-                      <td className="p-3">{mat.alpha_r}</td>
-                      <td className="p-3">{mat.rho_r}</td>
-                      <td className="p-3">{mat.Tm}</td>
-                      <td className="p-3">{mat.K0}</td>
-                      <td className="p-3">{mat.TCAP}</td>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-card border border-border rounded-xl overflow-hidden">
+              <div className="p-3.5 border-b border-border">
+                <h3 className="text-[12.5px] font-bold text-foreground">Substation Surface Layer Resistivities (Dry &amp; Wet)</h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-[11px]">
+                  <thead className="bg-accent/30 text-muted-foreground uppercase text-[10px]">
+                    <tr>
+                      <th className="p-2.5 text-left">Surface Material</th>
+                      <th className="p-2.5 text-right">Wet Design</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="divide-y divide-border font-mono">
+                    {Object.values(SURFACE_MATERIAL_DB).filter((s) => s.key !== "CUSTOM").map((s) => (
+                      <tr key={s.key} className={inputs.surfaceMaterialKey === s.key ? "bg-teal-500/10 text-teal-300 font-bold" : "text-muted-foreground"}>
+                        <td className="p-2.5 font-sans">{s.label}</td>
+                        <td className="p-2.5 text-right">{s.wetDesign_ohm_m} Ω·m</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="bg-card border border-border rounded-xl overflow-hidden">
+              <div className="p-3.5 border-b border-border">
+                <h3 className="text-[12.5px] font-bold text-foreground">Typical Fault Duration &amp; Decrement Factor Df (60 Hz)</h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-[11px] font-mono">
+                  <thead className="bg-accent/30 text-muted-foreground uppercase text-[10px]">
+                    <tr>
+                      <th className="p-2.5 text-right">tf (s)</th>
+                      <th className="p-2.5 text-right">Cycles</th>
+                      <th className="p-2.5 text-right">X/R=10</th>
+                      <th className="p-2.5 text-right">X/R=20</th>
+                      <th className="p-2.5 text-right">X/R=30</th>
+                      <th className="p-2.5 text-right">X/R=40</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border text-muted-foreground">
+                    {IEEE80_TABLE10_DF.map((row) => (
+                      <tr key={row.tf_s}>
+                        <td className="p-2.5 text-right text-foreground">{row.tf_s}</td>
+                        <td className="p-2.5 text-right">{row.cycles60Hz}</td>
+                        <td className="p-2.5 text-right">{row.xr10.toFixed(3)}</td>
+                        <td className="p-2.5 text-right">{row.xr20.toFixed(3)}</td>
+                        <td className="p-2.5 text-right">{row.xr30.toFixed(3)}</td>
+                        <td className="p-2.5 text-right">{row.xr40.toFixed(3)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 4: Clause Verification Trace */}
+      {activeTab === "trace" && (
+        <div className="bg-card border border-border rounded-2xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Full IEEE Std 80-2000 Clause &amp; Verification Trace
+            </span>
+            <VerificationBadge tag={results.worstCaseVerification} />
+          </div>
+          <div className="divide-y divide-border">
+            {results.traceRows.map((row) => (
+              <div key={row.key} className="px-4 py-3 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-semibold text-foreground flex items-center gap-2 flex-wrap">
+                    <span>{row.name}</span>
+                    <span className="text-[11px] font-mono text-muted-foreground">({row.symbol})</span>
+                  </div>
+                  <div className="text-[10.5px] text-muted-foreground mt-0.5 font-mono truncate">
+                    {formatClauseDisplay(row.clauseRef)}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="text-[12.5px] font-bold font-mono text-foreground">
+                    {row.applicable && row.value !== null ? `${row.value} ${row.unit}` : "N/A"}
+                  </span>
+                  <VerificationBadge tag={row.verification} />
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -714,6 +830,53 @@ export function EarthmatInspector({
   inputs: EarthmatInput;
   onUpdate: (partial: Partial<EarthmatInput>) => void;
 }) {
+  const activeDb = inputs.standardMode === "ieee80_2000" ? IEEE80_MATERIAL_DB : MATERIAL_DB;
+  const currentMode: "physics" | "reproduction" = inputs.reproductionMode ? "reproduction" : "physics";
+  const faultMode = inputs.faultSource?.faultMode ?? "manual";
+
+  const applyPreset = (id: EarthmatPresetId) => {
+    onUpdate(getEarthmatPreset(id, currentMode));
+  };
+
+  const setSolverMode = (mode: "physics" | "reproduction") => {
+    const isRepro = mode === "reproduction";
+    const isExcelBench =
+      Math.abs(inputs.L - 111.85) < 0.1 && Math.abs(inputs.B - 82.5) < 0.1;
+    if (isExcelBench) {
+      onUpdate(getEarthmatPreset("ieee80_excel_70kg", mode));
+      return;
+    }
+    onUpdate({
+      standardMode: "ieee80_2000",
+      reproductionMode: isRepro,
+      overrideRg: undefined,
+      overrideKm: undefined,
+      overrideKmWithRods: undefined,
+      overrideKmWithoutRods: undefined,
+    });
+  };
+
+  const updateFaultSource = (partial: Partial<NonNullable<EarthmatInput["faultSource"]>>) => {
+    const current = inputs.faultSource ?? {
+      faultMode: "manual" as EarthmatFaultMode,
+      lineToLineVoltage_V: inputs.Vs * 1000,
+      Rf_ohm: 0,
+      R1_ohm: 4.0,
+      R2_ohm: 4.0,
+      R0_ohm: 10.0,
+      X1_ohm: 10.0,
+      X2_ohm: 10.0,
+      X0_ohm: 40.0,
+      enableLvSideTransfer: false,
+      txSecondaryVoltage_V: inputs.Vs * 1000,
+      txPrimaryVoltage_V: 3450,
+      RT_ohm: 0.034,
+      XT_ohm: 1.014,
+      applyCalculatedToGrid: false,
+    };
+    onUpdate({ faultSource: { ...current, ...partial } });
+  };
+
   return (
     <div className="h-full flex flex-col">
       <div className="px-4 py-3 border-b border-border shrink-0 flex items-center justify-between">
@@ -722,101 +885,337 @@ export function EarthmatInspector({
             <Settings2 className="w-4 h-4 text-blue-400" />
             Earthmat Parameters
           </h3>
-          <p className="text-[10px] text-muted-foreground/80 mt-0.5">IEEE Std 80-2000 & CBIP 223</p>
+          <p className="text-[10px] text-muted-foreground/80 mt-0.5">IEEE Std 80-2000 · CBIP 223</p>
         </div>
 
-        {/* Quick Reset to Sheet Baseline */}
         <button
+          type="button"
           onClick={() => onUpdate(getDefaultEarthmatInputs())}
-          title="Reset to 230kV PDF Sheet Default"
-          className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors"
+          title="Reset to 33 kV Substation Default (IEEE 80-2000)"
+          className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto no-scrollbar">
-        {/* Section 1: System Data */}
-        <Section title="System & Fault Current" accent="blue">
-          <InputField label="System Nominal Voltage" value={inputs.Vs} unit="kV" onChange={v => onUpdate({ Vs: v })} step={11} />
-          <InputField label="Symmetrical Fault (Isc)" value={inputs.Isc} unit="kA" onChange={v => onUpdate({ Isc: v })} step={1} />
-          <InputField label="Ground Fault for Sizing (IF)" value={inputs.IF} unit="kA" onChange={v => onUpdate({ IF: v })} step={0.5} />
-          <InputField label="Fault Duration for Sizing (tc)" value={inputs.tc} unit="s" onChange={v => onUpdate({ tc: v })} step={0.1} />
-          <InputField label="Shock Duration (ts)" value={inputs.ts} unit="s" onChange={v => onUpdate({ ts: v })} step={0.1} />
-          <InputField label="Ambient Temperature (Ta)" value={inputs.Ta} unit="°C" onChange={v => onUpdate({ Ta: v })} step={5} />
+        {/* Presets & Solver Audit Mode */}
+        <Section title="Benchmark Presets & Mode" accent="purple">
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+              Substation Preset
+            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: "33kv_substation", label: "33 kV" },
+                  { id: "132kv_substation", label: "132 kV" },
+                  { id: "220kv_substation", label: "220 kV" },
+                  { id: "400kv_substation", label: "400 kV" },
+                  { id: "ieee80_excel_50kg", label: "Excel 50kg" },
+                  { id: "ieee80_excel_70kg", label: "Excel 70kg" },
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyPreset(p.id)}
+                  className="px-2 py-1.5 rounded-lg text-[10px] font-bold border border-border bg-card hover:bg-accent hover:border-blue-500/40 text-foreground transition-colors cursor-pointer"
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+              Solver Audit Mode
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  {
+                    id: "physics" as const,
+                    label: "Rigorous Physics",
+                    align: "left-0",
+                    heading: "Strict IEEE Std 80-2000 Mode",
+                    body: "Uses corrected Eq. 79 decrement exp(-2*tf/tau), exact Table-1 conductor constants (CCS 40/30/20, Al grades), and full complex symmetrical-component DLG current.",
+                  },
+                  {
+                    id: "reproduction" as const,
+                    label: "PDF Reproduction",
+                    align: "right-0",
+                    heading: "Excel Workbook Verification",
+                    body: "Reproduces the 19-page IEEE 80 Excel workbook outputs (50 kg pp. 8–10 & 70 kg pp. 12–19: Em 1021.50 V / 631.08 V, Rg 0.52 ohm) with explicit APPROXIMATE tags.",
+                  },
+                ]
+              ).map((m) => (
+                <div key={m.id} className="relative group">
+                  <button
+                    type="button"
+                    onClick={() => setSolverMode(m.id)}
+                    title={`${m.heading}: ${m.body}`}
+                    className={`w-full py-1.5 px-2.5 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                      currentMode === m.id
+                        ? "bg-blue-500/15 border-blue-500/50 text-blue-400"
+                        : "bg-card border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                  <div
+                    role="tooltip"
+                    className={`absolute ${m.align} top-full mt-1.5 w-60 p-2.5 rounded-xl bg-popover border border-border shadow-xl z-50 pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-150`}
+                  >
+                    <div className="text-[11px] font-bold text-foreground mb-1">{m.heading}</div>
+                    <div className="text-[10px] text-muted-foreground leading-relaxed">{m.body}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </Section>
 
-        {/* Section 2: Switchyard & Soil */}
-        <Section title="Switchyard & Soil Data" accent="teal">
-          <InputField label="Switchyard Length (L)" value={inputs.L} unit="m" onChange={v => onUpdate({ L: v })} step={5} />
-          <InputField label="Switchyard Breadth (B)" value={inputs.B} unit="m" onChange={v => onUpdate({ B: v })} step={5} />
-          <InputField label="Soil Resistivity (ρ)" value={inputs.rho} unit="Ω·m" onChange={v => onUpdate({ rho: v })} step={20} />
-          <InputField label="Crushed Rock Resistivity (ρs)" value={inputs.rho_s} unit="Ω·m" onChange={v => onUpdate({ rho_s: v })} step={100} />
-          <InputField label="Crushed Rock Thickness (Hs)" value={inputs.Hs} unit="m" onChange={v => onUpdate({ Hs: v })} step={0.02} />
+        {/* Section 1: System & Fault Current */}
+        <Section title="System & Fault Current" accent="blue">
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+              Fault Calculation Method
+            </label>
+            <select
+              value={faultMode}
+              onChange={(e) => updateFaultSource({ faultMode: e.target.value as EarthmatFaultMode })}
+              className="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-[11px] text-foreground"
+            >
+              <option value="manual">Direct Input (IF / 3I0)</option>
+              <option value="sequence_lg">Sequence Impedances (L-G Fault)</option>
+              <option value="sequence_llg">Sequence Impedances (L-L-G Fault)</option>
+            </select>
+          </div>
+
+          {faultMode !== "manual" && inputs.faultSource && (
+            <div className="p-2.5 rounded-lg bg-accent/25 border border-border/60 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <InputField label="V_L-L" value={inputs.faultSource.lineToLineVoltage_V} unit="V"
+                  onChange={(v) => updateFaultSource({ lineToLineVoltage_V: v })} step={1000} min={1000} />
+                <InputField label="Fault Rf" value={inputs.faultSource.Rf_ohm} unit="Ω"
+                  onChange={(v) => updateFaultSource({ Rf_ohm: v })} step={0.5} min={0} />
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <InputField label="R1" value={inputs.faultSource.R1_ohm} unit="Ω"
+                  onChange={(v) => updateFaultSource({ R1_ohm: v })} step={0.5} min={0} />
+                <InputField label="R2" value={inputs.faultSource.R2_ohm} unit="Ω"
+                  onChange={(v) => updateFaultSource({ R2_ohm: v })} step={0.5} min={0} />
+                <InputField label="R0" value={inputs.faultSource.R0_ohm} unit="Ω"
+                  onChange={(v) => updateFaultSource({ R0_ohm: v })} step={1} min={0} />
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <InputField label="X1" value={inputs.faultSource.X1_ohm} unit="Ω"
+                  onChange={(v) => updateFaultSource({ X1_ohm: v })} step={1} min={0} />
+                <InputField label="X2" value={inputs.faultSource.X2_ohm} unit="Ω"
+                  onChange={(v) => updateFaultSource({ X2_ohm: v })} step={1} min={0} />
+                <InputField label="X0" value={inputs.faultSource.X0_ohm} unit="Ω"
+                  onChange={(v) => updateFaultSource({ X0_ohm: v })} step={2} min={0} />
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[10.5px] text-muted-foreground font-semibold">Auto-Feed to Grid Sizing</span>
+                <button
+                  type="button"
+                  onClick={() => updateFaultSource({ applyCalculatedToGrid: !inputs.faultSource?.applyCalculatedToGrid })}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                    inputs.faultSource.applyCalculatedToGrid
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
+                      : "bg-card border-border text-muted-foreground"
+                  }`}
+                >
+                  {inputs.faultSource.applyCalculatedToGrid ? "LINKED" : "INFO ONLY"}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between pt-1 border-t border-border/40">
+                <span className="text-[10.5px] text-muted-foreground font-semibold">Delta-Wye TX Transfer (HV→LV)</span>
+                <button
+                  type="button"
+                  onClick={() => updateFaultSource({ enableLvSideTransfer: !inputs.faultSource?.enableLvSideTransfer })}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                    inputs.faultSource.enableLvSideTransfer
+                      ? "bg-blue-500/15 border-blue-500/40 text-blue-400"
+                      : "bg-card border-border text-muted-foreground"
+                  }`}
+                >
+                  {inputs.faultSource.enableLvSideTransfer ? "ENABLED" : "OFF"}
+                </button>
+              </div>
+
+              {inputs.faultSource.enableLvSideTransfer && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <InputField label="HV Sec V" value={inputs.faultSource.txSecondaryVoltage_V ?? inputs.Vs * 1000} unit="V"
+                      onChange={(v) => updateFaultSource({ txSecondaryVoltage_V: v })} step={1000} min={1000} />
+                    <InputField label="LV Pri V" value={inputs.faultSource.txPrimaryVoltage_V ?? 3450} unit="V"
+                      onChange={(v) => updateFaultSource({ txPrimaryVoltage_V: v })} step={100} min={200} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <InputField label="TX R_T" value={inputs.faultSource.RT_ohm ?? 0.034} unit="Ω"
+                      onChange={(v) => updateFaultSource({ RT_ohm: v })} step={0.005} min={0} />
+                    <InputField label="TX X_T" value={inputs.faultSource.XT_ohm ?? 1.014} unit="Ω"
+                      onChange={(v) => updateFaultSource({ XT_ohm: v })} step={0.05} min={0.001} />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <InputField label="System Voltage" value={inputs.Vs} unit="kV" onChange={(v) => onUpdate({ Vs: v })} step={11} min={1} />
+            <InputField label="Ambient Temp (Ta)" value={inputs.Ta} unit="°C" onChange={(v) => onUpdate({ Ta: v })} step={5} />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <InputField label="Sizing Fault (IF)" value={inputs.IF} unit="kA" onChange={(v) => onUpdate({ IF: v, baseFaultCurrent_A: undefined })} step={0.5} min={0.1} />
+            <InputField label="Grid Base 3I0" value={inputs.I_3I0 ?? inputs.IF} unit="kA" onChange={(v) => onUpdate({ I_3I0: v, baseFaultCurrent_A: undefined })} step={0.5} min={0.1} />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <InputField label="Sizing Time (tc)" value={inputs.tc} unit="s" onChange={(v) => onUpdate({ tc: v })} step={0.1} min={0.05} />
+            <InputField label="Shock Time (ts)" value={inputs.ts} unit="s" onChange={(v) => onUpdate({ ts: v })} step={0.1} min={0.05} />
+          </div>
+        </Section>
+
+        {/* Section 2: Switchyard & Surface Material */}
+        <Section title="Switchyard, Irregular Grid & Soil" accent="teal">
+          <div className="grid grid-cols-2 gap-2">
+            <InputField label="Length Lx (L)" value={inputs.L} unit="m" onChange={(v) => onUpdate({ L: v })} step={5} min={2} />
+            <InputField label="Breadth Ly (B)" value={inputs.B} unit="m" onChange={(v) => onUpdate({ B: v })} step={5} min={2} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <InputField label="Override Area A" value={inputs.areaOverride_m2 ?? 0} unit="m²"
+              tooltip="Enter non-zero actual enclosed area if L-shaped/cutout plot; 0 uses L × B"
+              onChange={(v) => onUpdate({ areaOverride_m2: v > 0 ? v : undefined })} step={50} min={0} />
+            <InputField label="Override Lc" value={inputs.LcOverride_m ?? 0} unit="m"
+              tooltip="Enter non-zero horizontal buried length Lc if grid is partial/non-uniform; 0 auto-calculates"
+              onChange={(v) => onUpdate({ LcOverride_m: v > 0 ? v : undefined })} step={50} min={0} />
+          </div>
+
+          <InputField label="Soil Resistivity (ρ)" value={inputs.rho} unit="Ω·m" onChange={(v) => onUpdate({ rho: v })} step={20} min={1} />
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+              Surface Material Preset
+            </label>
+            <select
+              value={inputs.surfaceMaterialKey ?? "CUSTOM"}
+              onChange={(e) => {
+                const key = e.target.value;
+                const spec = SURFACE_MATERIAL_DB[key];
+                onUpdate({
+                  surfaceMaterialKey: key,
+                  rho_s: key !== "CUSTOM" && spec ? spec.wetDesign_ohm_m : inputs.rho_s,
+                });
+              }}
+              className="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-[11px] text-foreground"
+            >
+              {Object.values(SURFACE_MATERIAL_DB).map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label} ({s.wetDesign_ohm_m} Ω·m)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <InputField label="Surface ρs (Wet)" value={inputs.rho_s} unit="Ω·m"
+              onChange={(v) => onUpdate({ rho_s: v, surfaceMaterialKey: "CUSTOM" })} step={100} min={1} />
+            <InputField label="Layer Depth (Hs)" value={inputs.Hs} unit="m"
+              onChange={(v) => onUpdate({ Hs: v })} step={0.02} min={0} />
+          </div>
         </Section>
 
         {/* Section 3: Conductor & Material */}
-        <Section title="Conductor & Material" accent="amber">
+        <Section title="Conductor & Grid Spacing" accent="amber">
           <div className="space-y-1">
             <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-              Conductor Material
+              Conductor Material (IEEE 80)
             </label>
             <select
               value={inputs.materialKey}
-              onChange={e => onUpdate({ materialKey: e.target.value as keyof typeof MATERIAL_DB })}
-              className="w-full bg-card border border-border rounded-lg px-3 py-2 text-[12px] font-mono text-foreground focus:outline-none focus:border-blue-500/40 transition-colors"
+              onChange={(e) => onUpdate({ materialKey: e.target.value as keyof typeof MATERIAL_DB })}
+              className="w-full bg-card border border-border rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-foreground"
             >
-              {Object.entries(MATERIAL_DB).map(([k, m]) => (
+              {Object.entries(activeDb).map(([k, m]) => (
                 <option key={k} value={k}>{m.name}</option>
               ))}
             </select>
           </div>
 
-          <div className="space-y-1">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-              Conductor Shape
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => onUpdate({ conductorShape: 'flat' })}
-                className={`py-1.5 px-3 text-[11px] font-bold rounded-lg border transition-colors ${
-                  inputs.conductorShape === 'flat' ? 'bg-blue-500/20 border-blue-500/50 text-blue-400' : 'bg-card border-border text-muted-foreground'
-                }`}
-              >
-                Flat Strip
-              </button>
-              <button
-                type="button"
-                onClick={() => onUpdate({ conductorShape: 'round' })}
-                className={`py-1.5 px-3 text-[11px] font-bold rounded-lg border transition-colors ${
-                  inputs.conductorShape === 'round' ? 'bg-blue-500/20 border-blue-500/50 text-blue-400' : 'bg-card border-border text-muted-foreground'
-                }`}
-              >
-                Round Rod
-              </button>
-            </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onUpdate({ conductorShape: "flat" })}
+              className={`py-1.5 px-3 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                inputs.conductorShape === "flat" ? "bg-blue-500/20 border-blue-500/50 text-blue-400" : "bg-card border-border text-muted-foreground"
+              }`}
+            >
+              Flat Strip
+            </button>
+            <button
+              type="button"
+              onClick={() => onUpdate({ conductorShape: "round" })}
+              className={`py-1.5 px-3 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                inputs.conductorShape === "round" ? "bg-blue-500/20 border-blue-500/50 text-blue-400" : "bg-card border-border text-muted-foreground"
+              }`}
+            >
+              Round Rod
+            </button>
           </div>
 
-          {inputs.conductorShape === 'flat' ? (
+          {inputs.conductorShape === "flat" ? (
             <div className="grid grid-cols-2 gap-2">
-              <InputField label="Width" value={inputs.conductorWidth || 16} unit="mm" onChange={v => onUpdate({ conductorWidth: v })} step={1} />
-              <InputField label="Thickness" value={inputs.conductorThickness || 4} unit="mm" onChange={v => onUpdate({ conductorThickness: v })} step={0.5} />
+              <InputField label="Width" value={inputs.conductorWidth || 16} unit="mm" onChange={(v) => onUpdate({ conductorWidth: v })} step={1} min={1} />
+              <InputField label="Thickness" value={inputs.conductorThickness || 4} unit="mm" onChange={(v) => onUpdate({ conductorThickness: v })} step={0.5} min={1} />
             </div>
           ) : (
-            <InputField label="Diameter" value={inputs.conductorDiameter || 10} unit="mm" onChange={v => onUpdate({ conductorDiameter: v })} step={1} />
+            <InputField label="Diameter" value={inputs.conductorDiameter || 10} unit="mm" onChange={(v) => onUpdate({ conductorDiameter: v })} step={1} min={2} />
           )}
 
-          <InputField label="Burial Depth (h)" value={inputs.h} unit="m" onChange={v => onUpdate({ h: v })} step={0.1} />
-          <InputField label="Mesh Spacing (D)" value={inputs.D} unit="m" onChange={v => onUpdate({ D: v })} step={0.5} />
+          <div className="grid grid-cols-2 gap-2">
+            <InputField label="Burial Depth (h)" value={inputs.h} unit="m" onChange={(v) => onUpdate({ h: v })} step={0.05} min={0.1} />
+            <InputField label="Mesh Spacing (D)" value={inputs.D} unit="m" onChange={(v) => onUpdate({ D: v })} step={0.5} min={0.5} />
+          </div>
+          <InputField label="Corrosion Allowance" value={inputs.corrosionAllowancePct ?? 0} unit="%"
+            onChange={(v) => onUpdate({ corrosionAllowancePct: v })} step={5} min={0} max={50} />
         </Section>
 
-        {/* Section 4: Ground Rods */}
-        <Section title="Earth Bore Rods" accent="purple">
-          <InputField label="Number of Rods (Neb)" value={inputs.Neb} unit="Nos" onChange={v => onUpdate({ Neb: v })} step={4} />
-          <InputField label="Rod Length (Leb)" value={inputs.Leb} unit="m" onChange={v => onUpdate({ Leb: v })} step={1} />
-          <InputField label="Division Factor (Sf)" value={inputs.Sf} unit="" onChange={v => onUpdate({ Sf: v })} step={0.05} min={0.1} max={1.0} />
-          <InputField label="X/R Ratio (for Df)" value={inputs.X_over_R || 15} unit="" onChange={v => onUpdate({ X_over_R: v })} step={1} />
+        {/* Section 4: Earth Bore Rods & Grid Current */}
+        <Section title="Earth Rods & Decrement (Df)" accent="purple" defaultOpen={false}>
+          <div className="grid grid-cols-2 gap-2">
+            <InputField label="Rod Count (Neb)" value={inputs.Neb} unit="Nos" onChange={(v) => onUpdate({ Neb: v })} step={4} min={0} />
+            <InputField label="Rod Length (Leb)" value={inputs.Leb} unit="m" onChange={(v) => onUpdate({ Leb: v })} step={0.5} min={0} />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <InputField label="Split Factor (Sf)" value={inputs.Sf} unit="" onChange={(v) => onUpdate({ Sf: v })} step={0.05} min={0.05} max={1.0} />
+            <InputField label="X/R Ratio" value={inputs.X_over_R ?? 15} unit="" onChange={(v) => onUpdate({ X_over_R: v })} step={1} min={1} />
+          </div>
+          <div className="grid grid-cols-2 gap-2 items-end">
+            <InputField label="Fault Time (tf)" value={inputs.tf} unit="s" onChange={(v) => onUpdate({ tf: v })} step={0.05} min={0.01} />
+            <div className="grid grid-cols-2 gap-1">
+              {([50, 60] as const).map((hz) => (
+                <button
+                  key={hz}
+                  type="button"
+                  onClick={() => onUpdate({ frequency: hz })}
+                  className={`py-1.5 text-[11px] font-mono font-bold rounded-lg border cursor-pointer ${
+                    (inputs.frequency ?? 50) === hz
+                      ? "bg-blue-500/15 border-blue-500/50 text-blue-400"
+                      : "bg-card border-border text-muted-foreground"
+                  }`}
+                >
+                  {hz}Hz
+                </button>
+              ))}
+            </div>
+          </div>
         </Section>
       </div>
     </div>

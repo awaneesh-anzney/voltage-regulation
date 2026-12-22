@@ -91,7 +91,7 @@ export function ProjectManagerModule({
     else if (modalState.type === 'duplicate-case' && inputValue.trim()) onDuplicateCase(modalState.caseToDuplicate.id, inputValue.trim());
     else if (modalState.type === 'delete-case') onDeleteCase(modalState.caseToDelete.id);
     else if (modalState.type === 'delete-study') onDeleteStudy(modalState.studyToDelete.id);
-    else if (modalState.type === 'delete-project') onDeleteProject((modalState as any).projectToDelete.id);
+    else if (modalState.type === 'delete-project') onDeleteProject(modalState.projectToDelete.id);
     
     setModalState({ type: 'none' });
   };
@@ -292,7 +292,7 @@ export function ProjectManagerModule({
               ) : modalState.type.startsWith('delete') ? (
                 <div className="space-y-2">
                   <p className="text-sm text-foreground/90">
-                    Are you sure you want to delete the {modalState.type.replace('delete-', '')} <strong className="text-foreground">"{modalState.type === 'delete-case' ? (modalState as any).caseToDelete.name : modalState.type === 'delete-study' ? (modalState as any).studyToDelete.name : (modalState as any).projectToDelete.name}"</strong>?
+                    Are you sure you want to delete the {modalState.type.replace('delete-', '')} <strong className="text-foreground">&ldquo;{modalState.type === 'delete-case' ? modalState.caseToDelete.name : modalState.type === 'delete-study' ? modalState.studyToDelete.name : modalState.type === 'delete-project' ? modalState.projectToDelete.name : ''}&rdquo;</strong>?
                   </p>
                   {modalState.type === 'delete-study' && (
                     <p className="text-xs text-red-500 bg-red-500/10 border border-red-500/20 rounded p-2">

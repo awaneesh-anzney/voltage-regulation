@@ -1,229 +1,676 @@
 "use client";
 
+import { useState, useMemo } from "react";
 import {
-  ShieldAlert, Cable, Activity, Sparkles, FileText, History,
-  Network, DollarSign, Shield, Home, ChevronDown, Zap,
-  AlertTriangle, CheckCircle2, TrendingUp, ArrowRight,
-  BarChart3, Clock, Play, FileDown, SlidersHorizontal
+  ShieldAlert, Network, DollarSign, Shield, Gauge, Compass,
+  Maximize2, CloudLightning, Scale, Cable, Activity, Magnet,
+  Search, X, LayoutGrid, List, Play, FileText, FolderOpen,
+  AlertTriangle, CheckCircle2, XCircle, Clock, ArrowRight,
+  Link2, FileDown, Filter
 } from "lucide-react";
+import type { ModuleId } from "@/components/v2/Sidebar";
+import type {
+  HomeDashboardRollup,
+  HomeModuleSummary,
+  ModuleHealthStatus,
+  ReportTargetKey,
+} from "@/lib/homeSummaryEngine";
+import type { VerificationTag } from "@/lib/types/verification";
+import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 
-// ─── KPI Card ───
-function BentoCard({ title, children, className, span }: {
-  title: string; children: React.ReactNode; className?: string;
-  span?: string;
+const MODULE_ICONS: Record<string, React.ElementType> = {
+  fault: ShieldAlert,
+  loadflow: Network,
+  losses: DollarSign,
+  contingency: Shield,
+  protection: ShieldAlert,
+  ctsizing: Gauge,
+  earthmat: Compass,
+  airclearances: Maximize2,
+  lightning: CloudLightning,
+  conductorsizing: Scale,
+  sagtension: Cable,
+  scforces: Activity,
+  reactorclearances: Magnet,
+};
+
+function StatusBadge({ status }: { status: ModuleHealthStatus }) {
+  switch (status) {
+    case "PASS":
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+          <CheckCircle2 className="w-3 h-3" />
+          Pass
+        </span>
+      );
+    case "WARN":
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/12 text-amber-700 dark:text-amber-400 border border-amber-500/25">
+          <AlertTriangle className="w-3 h-3" />
+          Review
+        </span>
+      );
+    case "FAIL":
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-500/12 text-red-700 dark:text-red-400 border border-red-500/25">
+          <XCircle className="w-3 h-3" />
+          Fail
+        </span>
+      );
+    case "NOT_RUN":
+    default:
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-muted text-muted-foreground border border-border">
+          <Clock className="w-3 h-3" />
+          Not Run
+        </span>
+      );
+  }
+}
+
+export function BentoHome({
+  rollup,
+  onNavigate,
+  onOpenReport,
+  onRunBaseline,
+}: {
+  rollup: HomeDashboardRollup;
+  onNavigate: (moduleId: ModuleId) => void;
+  onOpenReport: (reportKey?: ReportTargetKey) => void;
+  onRunBaseline?: () => void;
 }) {
-  return (
-    <div className={`bg-card border border-border rounded-2xl p-5 relative overflow-hidden group
-      hover:border-white/[0.1] transition-all duration-300 hover:shadow-[0_0_30px_rgba(59,130,246,0.04)] ${span || ""} ${className || ""}`}>
-      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-blue-500/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-      <h3 className="text-[11px] font-bold text-muted-foreground uppercase tracking-[0.15em] mb-3">{title}</h3>
-      {children}
-    </div>
-  );
-}
+  const [searchQuery, setSearchQuery] = useState("");
+  const [domainFilter, setDomainFilter] = useState<"ALL" | "Electrical" | "Mechanical">("ALL");
+  const [onlyNeedsAction, setOnlyNeedsAction] = useState(false);
+  const [verificationFilter, setVerificationFilter] = useState<VerificationTag | "ALL">("ALL");
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
 
-// ─── Mini SLD (Single Line Diagram) ───
-function MiniSLD() {
-  return (
-    <svg viewBox="0 0 400 200" className="w-full h-full" style={{ minHeight: '180px' }}>
-      <defs>
-        <filter id="glow">
-          <feGaussianBlur stdDeviation="3" result="blur" />
-          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
-        <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.3" />
-          <stop offset="50%" stopColor="#14b8a6" stopOpacity="0.8" />
-          <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.3" />
-        </linearGradient>
-      </defs>
+  const { counts, alerts, summaries, needsBaselineRun } = rollup;
 
-      {/* Connection Lines */}
-      <line x1="80" y1="100" x2="200" y2="60" stroke="url(#lineGrad)" strokeWidth="2" filter="url(#glow)" strokeDasharray="6,4">
-        <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="2s" repeatCount="indefinite" />
-      </line>
-      <line x1="200" y1="60" x2="320" y2="100" stroke="url(#lineGrad)" strokeWidth="2" filter="url(#glow)" strokeDasharray="6,4">
-        <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="2s" repeatCount="indefinite" />
-      </line>
-      <line x1="80" y1="100" x2="200" y2="140" stroke="url(#lineGrad)" strokeWidth="2" filter="url(#glow)" strokeDasharray="6,4">
-        <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="2s" repeatCount="indefinite" />
-      </line>
-      <line x1="200" y1="140" x2="320" y2="100" stroke="url(#lineGrad)" strokeWidth="2" filter="url(#glow)" strokeDasharray="6,4">
-        <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="2s" repeatCount="indefinite" />
-      </line>
+  const filteredSummaries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return summaries.filter((item) => {
+      if (domainFilter !== "ALL" && item.domain !== domainFilter) return false;
+      if (
+        onlyNeedsAction &&
+        item.status !== "FAIL" &&
+        item.status !== "WARN" &&
+        item.linkStatus !== "STALE"
+      ) {
+        return false;
+      }
+      if (verificationFilter !== "ALL" && item.runtimeVerification !== verificationFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.id.toLowerCase().includes(q) ||
+        item.headline.toLowerCase().includes(q) ||
+        item.subline.toLowerCase().includes(q) ||
+        item.standards.some((st) => st.toLowerCase().includes(q))
+      );
+    });
+  }, [summaries, searchQuery, domainFilter, onlyNeedsAction, verificationFilter]);
 
-      {/* Nodes */}
-      {[
-        { x: 80, y: 100, label: "Grid", color: "#3b82f6" },
-        { x: 200, y: 60, label: "220kV Bus", color: "#14b8a6" },
-        { x: 200, y: 140, label: "Transformer", color: "#f59e0b" },
-        { x: 320, y: 100, label: "Load", color: "#10b981" },
-      ].map((node, i) => (
-        <g key={i}>
-          <circle cx={node.x} cy={node.y} r="18" fill={node.color} opacity="0.15" />
-          <circle cx={node.x} cy={node.y} r="8" fill={node.color} filter="url(#glow)" />
-          <circle cx={node.x} cy={node.y} r="4" fill="white" />
-          <text x={node.x} y={node.y + 30} textAnchor="middle" fill="#94a3b8" fontSize="10" fontFamily="monospace">{node.label}</text>
-        </g>
-      ))}
-    </svg>
-  );
-}
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    domainFilter !== "ALL" ||
+    onlyNeedsAction ||
+    verificationFilter !== "ALL";
 
-// ─── Radial Gauge ───
-function RadialGauge({ value, max, label, color }: { value: number; max: number; label: string; color: string }) {
-  const pct = Math.min(1, value / max);
-  const radius = 35;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - pct * 0.75); // 270° arc
+  const clearAllFilters = () => {
+    setSearchQuery("");
+    setDomainFilter("ALL");
+    setOnlyNeedsAction(false);
+    setVerificationFilter("ALL");
+  };
 
   return (
-    <div className="flex flex-col items-center">
-      <svg width="90" height="90" viewBox="0 0 90 90" className="transform -rotate-[135deg]">
-        <circle cx="45" cy="45" r={radius} fill="none" stroke="#1e293b" strokeWidth="6"
-          strokeDasharray={`${circumference * 0.75} ${circumference * 0.25}`} strokeLinecap="round" />
-        <circle cx="45" cy="45" r={radius} fill="none" stroke={color} strokeWidth="6"
-          strokeDasharray={`${circumference * 0.75} ${circumference * 0.25}`}
-          strokeDashoffset={dashOffset} strokeLinecap="round" style={{ transition: 'stroke-dashoffset 1s ease' }} />
-      </svg>
-      <div className="text-[10px] text-muted-foreground mt-1">{label}</div>
-    </div>
-  );
-}
+    <div className="p-6 space-y-5 max-w-7xl mx-auto pb-24">
+      {/* 1. Slim Header Row (Action Focused — TopBar already shows Project/Study/Case + Ctrl+K) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-foreground tracking-tight">
+            Engineering Command Center
+          </h1>
+          <p className="text-[13px] text-muted-foreground mt-0.5">
+            Master catalog of all {counts.total} substation &amp; transmission calculations with live case status
+          </p>
+        </div>
 
-// ─── Main Bento Home ───
-export function BentoHome() {
-  return (
-    <div className="p-6 space-y-4 max-w-7xl mx-auto">
-      {/* Welcome Header */}
-      <div className="mb-2">
-        <h1 className="text-xl font-bold text-foreground tracking-tight">Dashboard Overview</h1>
-        <p className="text-[13px] text-muted-foreground mt-1">Complete power system analysis at a glance</p>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {needsBaselineRun && onRunBaseline && (
+            <button
+              type="button"
+              onClick={onRunBaseline}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] font-semibold bg-blue-600 text-white hover:bg-blue-500 transition-colors cursor-pointer shadow-sm"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>Run Baseline (Fault + LF)</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onOpenReport()}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] font-semibold bg-card border border-border text-foreground hover:bg-accent transition-colors cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-blue-500" />
+            <span>Generate Report</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate("projects")}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] font-semibold bg-card border border-border text-foreground hover:bg-accent transition-colors cursor-pointer"
+          >
+            <FolderOpen className="w-3.5 h-3.5 text-muted-foreground" />
+            <span>Projects &amp; Cases</span>
+          </button>
+        </div>
       </div>
 
-      {/* Row 1: SLD + KPIs */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-        {/* SLD Hero Card */}
-        <BentoCard title="Single Line Diagram" span="lg:col-span-2 lg:row-span-2">
-          <MiniSLD />
-          <div className="text-[11px] text-muted-foreground/80 mt-2 font-mono">3 buses · 2 transformers · 1 line</div>
-        </BentoCard>
+      {/* 2. Compact Project Rollup Strip (Zero Repeated Module Cards) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-card border border-border rounded-xl p-4">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            Modules Passing
+          </div>
+          <div className="mt-1 flex items-baseline gap-1.5 font-mono tabular-nums">
+            <span className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+              {counts.pass}
+            </span>
+            <span className="text-[13px] text-muted-foreground">/ {counts.total}</span>
+          </div>
+          <div className="text-[11px] text-muted-foreground font-mono mt-1">
+            {counts.notRun} on-demand pending
+          </div>
+        </div>
 
-        {/* Fault Level */}
-        <BentoCard title="Fault Level">
+        <button
+          type="button"
+          onClick={() => setOnlyNeedsAction((prev) => !prev)}
+          className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+            onlyNeedsAction
+              ? "border-amber-500/50 bg-amber-500/10"
+              : counts.fail > 0
+              ? "border-red-500/30 bg-red-500/[0.04] hover:border-red-500/50"
+              : counts.needsAction > 0
+              ? "border-amber-500/30 bg-amber-500/[0.04] hover:border-amber-500/50"
+              : "border-border bg-card hover:border-emerald-500/30"
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <div>
-              <div className="text-[28px] font-mono font-bold text-blue-700 dark:text-blue-400">45.2</div>
-              <div className="text-[11px] text-muted-foreground font-mono">kA (3-phase)</div>
-            </div>
-            <RadialGauge value={45.2} max={100} label="45% cap" color="#3b82f6" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Needs Action
+            </span>
+            <Filter className="w-3 h-3 text-muted-foreground" />
           </div>
-          <div className="flex items-center gap-1.5 mt-3 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Within equipment rating</span>
+          <div
+            className={`mt-1 text-2xl font-bold font-mono tabular-nums ${
+              counts.fail > 0
+                ? "text-red-600 dark:text-red-400"
+                : counts.needsAction > 0
+                ? "text-amber-700 dark:text-amber-400"
+                : "text-emerald-700 dark:text-emerald-400"
+            }`}
+          >
+            {counts.needsAction}
           </div>
-        </BentoCard>
+          <div className="text-[11px] text-muted-foreground font-mono mt-1">
+            {counts.fail} fail · {counts.warn} warn/stale
+          </div>
+        </button>
 
-        {/* SC Forces */}
-        <BentoCard title="SC Forces Status">
-          <div className="text-[32px] font-mono font-bold text-emerald-700 dark:text-emerald-400">PASS</div>
-          <div className="text-[12px] text-muted-foreground mt-1 font-mono font-medium">F_max = 42.1 kN</div>
-          <div className="mt-3 space-y-1.5">
-            {[
-              { label: "F_st", pct: 30, color: "#3b82f6" },
-              { label: "F_td", pct: 55, color: "#10b981" },
-              { label: "F_fd", pct: 100, color: "#ef4444" },
-            ].map((bar) => (
-              <div key={bar.label} className="flex items-center gap-2">
-                <span className="text-[9px] text-muted-foreground font-mono w-6">{bar.label}</span>
-                <div className="flex-1 h-1.5 bg-card rounded-full overflow-hidden border border-border/40">
-                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${bar.pct}%`, background: bar.color }} />
-                </div>
-              </div>
-            ))}
+        <div className="bg-card border border-border rounded-xl p-4">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            Runtime Verification
           </div>
-        </BentoCard>
-      </div>
-
-      {/* Row 2 */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Sag-Tension */}
-        <BentoCard title="Sag-Tension Summary">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-[11px] text-muted-foreground mb-0.5 font-medium">Max Sag</div>
-              <div className="text-[22px] font-mono font-bold text-amber-800 dark:text-amber-400">8.52 m</div>
-              <div className="text-[10px] text-muted-foreground font-mono">at 75°C no-wind</div>
-            </div>
-            <div>
-              <div className="text-[11px] text-muted-foreground mb-0.5 font-medium">Clearance</div>
-              <div className="text-[22px] font-mono font-bold text-emerald-700 dark:text-emerald-400">17.98 m</div>
-              <div className="text-[10px] text-muted-foreground font-mono">min req: 8.84 m</div>
-            </div>
-          </div>
-          {/* Mini catenary */}
-          <svg viewBox="0 0 200 50" className="w-full mt-3">
-            <line x1="10" y1="10" x2="190" y2="10" className="stroke-border" strokeWidth="0.5" />
-            <rect x="6" y="5" width="8" height="40" rx="2" className="fill-muted-foreground/30" />
-            <rect x="186" y="5" width="8" height="40" rx="2" className="fill-muted-foreground/30" />
-            <path d="M 10 10 Q 100 45, 190 10" fill="none" stroke="#f59e0b" strokeWidth="2" />
-            <line x1="10" y1="42" x2="190" y2="42" className="stroke-border" strokeWidth="0.5" strokeDasharray="4,3" />
-            <text x="100" y="48" textAnchor="middle" className="fill-muted-foreground font-mono text-[7px]">ground</text>
-          </svg>
-        </BentoCard>
-
-        {/* Quick Actions */}
-        <BentoCard title="Quick Actions">
-          <div className="space-y-2">
-            {[
-              { label: "Run Full Analysis", icon: Play, gradient: "from-blue-600 to-indigo-600" },
-              { label: "Generate Report", icon: FileDown, gradient: "from-slate-700 to-slate-800" },
-              { label: "Compare Scenarios", icon: SlidersHorizontal, gradient: "from-teal-700 to-cyan-700" },
-            ].map((action) => (
-              <button key={action.label}
-                className={`w-full flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12px] font-semibold text-white bg-gradient-to-r ${action.gradient} hover:brightness-110 transition-all cursor-pointer hover:-translate-y-px active:translate-y-0 shadow-md`}
+          <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[10px] font-bold">
+            {(
+              [
+                {
+                  tag: "VERIFIED" as const,
+                  label: `${counts.verifiedRuntime} VER`,
+                  cls: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
+                },
+                {
+                  tag: "ANALYTICAL_DERIVATION" as const,
+                  label: `${counts.analyticalRuntime} ANA`,
+                  cls: "bg-blue-500/12 text-blue-700 dark:text-blue-400 border-blue-500/25",
+                },
+                {
+                  tag: "APPROXIMATE" as const,
+                  label: `${counts.approximateRuntime} APPX`,
+                  cls: "bg-amber-500/12 text-amber-700 dark:text-amber-400 border-amber-500/25",
+                },
+              ]
+            ).map((chip) => (
+              <button
+                key={chip.tag}
+                type="button"
+                onClick={() =>
+                  setVerificationFilter((prev) => (prev === chip.tag ? "ALL" : chip.tag))
+                }
+                title="Filter modules by runtime verification status"
+                className={`px-2 py-0.5 rounded border transition-all cursor-pointer ${chip.cls} ${
+                  verificationFilter === chip.tag ? "ring-2 ring-blue-500/60" : ""
+                }`}
               >
-                <action.icon className="w-3.5 h-3.5" />
-                {action.label}
+                {chip.label}
               </button>
             ))}
           </div>
-        </BentoCard>
+          <div className="text-[10.5px] text-muted-foreground mt-1.5">
+            Click tag to filter catalog
+          </div>
+        </div>
 
-        {/* Recent Activity */}
-        <BentoCard title="Recent Activity">
-          <div className="space-y-3">
-            {[
-              { text: "SC Forces calculated", time: "2h ago", icon: Activity, color: "text-teal-700 dark:text-teal-400" },
-              { text: "Fault Analysis updated", time: "5h ago", icon: ShieldAlert, color: "text-blue-700 dark:text-blue-400" },
-              { text: "Sag-Tension saved", time: "1d ago", icon: Cable, color: "text-amber-800 dark:text-amber-400" },
-            ].map((item, i) => (
-              <div key={i} className="flex items-start gap-2.5">
-                <div className={`mt-0.5 ${item.color}`}><item.icon className="w-3.5 h-3.5" /></div>
-                <div className="flex-1">
-                  <div className="text-[12px] text-foreground font-medium">{item.text}</div>
-                  <div className="text-[10px] text-muted-foreground font-mono">{item.time}</div>
+        <div className="bg-card border border-border rounded-xl p-4">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            Integration &amp; Exports
+          </div>
+          <div className="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
+            <span className="text-2xl font-bold text-foreground">{counts.printableReports}</span>
+            <span className="text-[12px] text-muted-foreground">A4 PDFs</span>
+          </div>
+          <div className="text-[11px] text-muted-foreground font-mono mt-1 flex items-center gap-1.5">
+            <Link2 className="w-3 h-3 text-teal-500" />
+            <span>{counts.linkedActive} upstream link{counts.linkedActive === 1 ? "" : "s"} active</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Conditional Smart Alerts Strip (Hidden when zero real issues) */}
+      {alerts.length > 0 && (
+        <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.04] p-3.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+              Active Design Alerts ({alerts.length})
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {alerts.map((alert) => (
+              <div
+                key={alert.id}
+                className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg border text-[12px] ${
+                  alert.severity === "FAIL"
+                    ? "bg-red-500/[0.06] border-red-500/25"
+                    : "bg-card/80 border-border"
+                }`}
+              >
+                <div className="min-w-0">
+                  <span
+                    className={`font-bold mr-1.5 ${
+                      alert.severity === "FAIL"
+                        ? "text-red-600 dark:text-red-400"
+                        : "text-amber-700 dark:text-amber-400"
+                    }`}
+                  >
+                    {alert.moduleTitle}:
+                  </span>
+                  <span className="text-foreground/90">{alert.message}</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(alert.moduleId)}
+                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline shrink-0 cursor-pointer flex items-center gap-1"
+                >
+                  <span>Fix</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
               </div>
             ))}
           </div>
-        </BentoCard>
-      </div>
-
-      {/* Row 3: Warnings */}
-      <BentoCard title="⚠️ Warnings & Alerts" className="border-amber-500/20 bg-amber-500/[0.03]">
-        <div className="space-y-2">
-          {[
-            "Clearance violated at 75°C in Sag-Tension — increase tower height or reduce span",
-            "Fault current approaching 50kA threshold — verify equipment rating",
-          ].map((w, i) => (
-            <div key={i} className="flex items-start gap-2 text-[12px] text-amber-900 dark:text-amber-300 font-medium">
-              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>{w}</span>
-            </div>
-          ))}
         </div>
-      </BentoCard>
+      )}
+
+      {/* 4. Master Calculation Catalog (Search + Domain Filter + Grid/Table Toggle) */}
+      <div className="space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card border border-border rounded-xl p-3">
+          {/* Search Input */}
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search calculation, standard (IEEE 80, EN 50341, IEC 60909)..."
+              className="w-full bg-background border border-border rounded-lg pl-9 pr-8 py-1.5 text-[12.5px] text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-blue-500/40"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Domain & Triage Filters + View Switch */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center bg-background border border-border rounded-lg p-0.5 text-[11px] font-semibold">
+              {(
+                [
+                  { id: "ALL" as const, label: `All (${counts.total})` },
+                  { id: "Electrical" as const, label: `Electrical (${counts.electrical})` },
+                  { id: "Mechanical" as const, label: `Mechanical (${counts.mechanical})` },
+                ]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setDomainFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                    domainFilter === tab.id
+                      ? "bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setOnlyNeedsAction((prev) => !prev)}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                onlyNeedsAction
+                  ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300"
+                  : "bg-background border-border text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Needs Action ({counts.needsAction})
+            </button>
+
+            {verificationFilter !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => setVerificationFilter("ALL")}
+                className="px-2 py-1.5 rounded-lg text-[11px] font-mono bg-blue-500/10 border border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center gap-1 cursor-pointer"
+              >
+                <span>{verificationFilter}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+
+            <div className="flex items-center bg-background border border-border rounded-lg p-0.5 ml-auto">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                title="Card Grid View"
+                className={`p-1.5 rounded-md cursor-pointer transition-colors ${
+                  viewMode === "grid" ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                title="Compact Engineering Table"
+                className={`p-1.5 rounded-md cursor-pointer transition-colors ${
+                  viewMode === "table" ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Empty Filter State */}
+        {filteredSummaries.length === 0 && (
+          <div className="bg-card border border-border rounded-xl p-10 text-center space-y-2">
+            <div className="text-[13px] font-semibold text-foreground">
+              No matching calculations found
+            </div>
+            <p className="text-[12px] text-muted-foreground">
+              Adjust your search text, domain tab, or verification filter.
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="mt-2 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-600 dark:text-blue-400 text-[12px] font-semibold cursor-pointer hover:bg-blue-500/20"
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* GRID VIEW */}
+        {filteredSummaries.length > 0 && viewMode === "grid" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {filteredSummaries.map((item: HomeModuleSummary) => {
+              const Icon = MODULE_ICONS[item.id] ?? Activity;
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => onNavigate(item.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onNavigate(item.id);
+                    }
+                  }}
+                  className="group bg-card border border-border hover:border-blue-500/40 rounded-xl p-4 flex flex-col justify-between gap-3 transition-all duration-150 cursor-pointer hover:-translate-y-0.5"
+                >
+                  {/* Element 1: Title + Icon + Status */}
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-accent/60 border border-border flex items-center justify-center shrink-0">
+                          <Icon className="w-4 h-4 text-blue-500" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="text-[13.5px] font-bold text-foreground truncate group-hover:text-blue-500 transition-colors">
+                            {item.title}
+                          </h3>
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            {item.domain}
+                            {item.phase ? ` · Phase ${item.phase}` : ""}
+                          </div>
+                        </div>
+                      </div>
+                      <StatusBadge status={item.status} />
+                    </div>
+
+                    {/* Element 2: Standards Chip(s) */}
+                    <div className="flex flex-wrap gap-1">
+                      {item.standards.slice(0, 3).map((std) => (
+                        <span
+                          key={std}
+                          className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-accent/50 border border-border/60 text-muted-foreground truncate max-w-full"
+                        >
+                          {std}
+                        </span>
+                      ))}
+                    </div>
+
+                    {/* Element 3: Live Headline Output */}
+                    <div className="pt-1 border-t border-border/60">
+                      <div className="text-[13px] font-mono font-bold text-foreground tabular-nums truncate">
+                        {item.headline}
+                      </div>
+                      <div className="text-[11px] font-mono text-muted-foreground truncate mt-0.5">
+                        {item.subline}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Element 4: Verification + Mode/Link Pills + Open/PDF Actions */}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                      <VerificationBadge tag={item.runtimeVerification} />
+                      {item.isReproMode && (
+                        <span
+                          title="Module is running in PDF Reproduction mode instead of Rigorous Physics"
+                          className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                        >
+                          Repro Mode
+                        </span>
+                      )}
+                      {item.linkStatus && (
+                        <span
+                          title={item.linkLabel}
+                          className={`inline-flex items-center gap-1 text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                            item.linkStatus === "STALE"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                              : "bg-teal-500/12 text-teal-700 dark:text-teal-400 border-teal-500/25"
+                          }`}
+                        >
+                          <Link2 className="w-2.5 h-2.5" />
+                          {item.linkStatus === "STALE" ? "Stale" : "Linked"}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {item.reportKey && (
+                        <button
+                          type="button"
+                          disabled={item.status === "NOT_RUN"}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (item.status !== "NOT_RUN") onOpenReport(item.reportKey);
+                          }}
+                          title={
+                            item.status === "NOT_RUN"
+                              ? `Run ${item.title} first to generate A4 PDF`
+                              : `Open A4 PDF Report for ${item.title}`
+                          }
+                          className="p-1.5 rounded-lg border border-border bg-background hover:bg-accent text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-background"
+                        >
+                          <FileDown className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform">
+                        <span>Open</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* COMPACT ENGINEERING TABLE VIEW */}
+        {filteredSummaries.length > 0 && viewMode === "table" && (
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-[12px] text-left">
+                <thead className="bg-accent/40 text-muted-foreground uppercase text-[10px] font-bold tracking-wider">
+                  <tr>
+                    <th className="p-3">Calculation Module</th>
+                    <th className="p-3">Domain</th>
+                    <th className="p-3">Standards</th>
+                    <th className="p-3">Live Summary</th>
+                    <th className="p-3">Audit &amp; Links</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filteredSummaries.map((item) => {
+                    const Icon = MODULE_ICONS[item.id] ?? Activity;
+                    return (
+                      <tr
+                        key={item.id}
+                        onClick={() => onNavigate(item.id)}
+                        className="hover:bg-accent/30 transition-colors cursor-pointer"
+                      >
+                        <td className="p-3">
+                          <div className="flex items-center gap-2 font-semibold text-foreground">
+                            <Icon className="w-4 h-4 text-blue-500 shrink-0" />
+                            <span>{item.title}</span>
+                          </div>
+                        </td>
+                        <td className="p-3 text-[11px] text-muted-foreground">
+                          {item.domain}
+                          {item.phase ? ` (P${item.phase})` : ""}
+                        </td>
+                        <td className="p-3 font-mono text-[10.5px] text-muted-foreground max-w-[220px] truncate">
+                          {item.standards.join(" · ")}
+                        </td>
+                        <td className="p-3 font-mono tabular-nums">
+                          <div className="font-bold text-foreground">{item.headline}</div>
+                          <div className="text-[10.5px] text-muted-foreground">{item.subline}</div>
+                        </td>
+                        <td className="p-3">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <VerificationBadge tag={item.runtimeVerification} />
+                            {item.isReproMode && (
+                              <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                Repro
+                              </span>
+                            )}
+                            {item.linkStatus && (
+                              <span
+                                className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                                  item.linkStatus === "STALE"
+                                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                    : "bg-teal-500/12 text-teal-700 dark:text-teal-400 border-teal-500/25"
+                                }`}
+                              >
+                                {item.linkStatus === "STALE" ? "Stale" : "Linked"}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="p-3">
+                          <StatusBadge status={item.status} />
+                        </td>
+                        <td className="p-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {item.reportKey && (
+                              <button
+                                type="button"
+                                disabled={item.status === "NOT_RUN"}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (item.status !== "NOT_RUN") onOpenReport(item.reportKey);
+                                }}
+                                title={
+                                  item.status === "NOT_RUN"
+                                    ? `Run ${item.title} first to generate A4 PDF`
+                                    : "Open PDF Report"
+                                }
+                                className="p-1.5 rounded-lg border border-border bg-background hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-background"
+                              >
+                                <FileDown className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onNavigate(item.id);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-600 dark:text-blue-400 text-[11px] font-semibold hover:bg-blue-500/20 cursor-pointer"
+                            >
+                              Open →
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

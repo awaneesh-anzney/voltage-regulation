@@ -438,15 +438,17 @@ function combinedLoad(w_self_N_m: number, w_wind_N_m: number): number {
 export function computeSagTension(inp: SagTensionInputs): SagTensionResults {
   const warnings: string[] = [];
 
-  const L = inp.rulingSpan_m > 0 ? inp.rulingSpan_m : inp.span_m;
-  const A_m2 = inp.area_mm2 * 1e-6;
-  const d_m = inp.diameter_mm * 1e-3;
-  const w_self = inp.weight_kg_m * G;
+  const safeSpan = Math.max(Number.isFinite(inp.span_m) ? inp.span_m : 1, 1);
+  const L = inp.rulingSpan_m > 0 ? inp.rulingSpan_m : safeSpan;
+  const A_m2 = Math.max(Number.isFinite(inp.area_mm2) ? inp.area_mm2 : 1, 1) * 1e-6;
+  const d_m = Math.max(Number.isFinite(inp.diameter_mm) ? inp.diameter_mm : 1, 0.1) * 1e-3;
+  const w_self = Math.max(Number.isFinite(inp.weight_kg_m) ? inp.weight_kg_m : 0.01, 0.001) * G;
   // Phase 3: Dual modulus — Initial (as-strung) vs Final (post-creep)
-  const E_initial = inp.elasticModulus_N_mm2 * 1e6;
-  const E_final = inp.finalModulus_N_mm2 > 0 ? inp.finalModulus_N_mm2 * 1e6 : inp.elasticModulus_N_mm2 * 1e6;
-  const alpha = inp.thermalExpCoeff;
-  const UTS_N = inp.uts_kN * 1000;
+  const safeEInit = Math.max(Number.isFinite(inp.elasticModulus_N_mm2) ? inp.elasticModulus_N_mm2 : 1000, 1);
+  const E_initial = safeEInit * 1e6;
+  const E_final = inp.finalModulus_N_mm2 > 0 ? inp.finalModulus_N_mm2 * 1e6 : E_initial;
+  const alpha = Math.max(Number.isFinite(inp.thermalExpCoeff) ? inp.thermalExpCoeff : 0, 0);
+  const UTS_N = Math.max(Number.isFinite(inp.uts_kN) ? inp.uts_kN : 1, 0.1) * 1000;
   // Creep strain → equivalent thermal offset (Southwire/Alcoa method)
   const deltaT_creep = alpha > 0 ? ((inp.creepStrain_pct ?? 0) / 100) / alpha : 0;
 
@@ -537,9 +539,11 @@ export function computeSagTension(inp: SagTensionInputs): SagTensionResults {
   const F_wind_ins = dragCoeffInsulator * effectiveInsulatorWindPressure * insulatorAreaM2;
 
   const w_combined = combinedLoad(w_self, w_wind);
-  const T_ref_N = (inp.initialTension_pctUTS / 100) * UTS_N;
+  const safeInitPct = Math.max(Number.isFinite(inp.initialTension_pctUTS) ? inp.initialTension_pctUTS : 1, 0.1);
+  const T_ref_N = Math.max((safeInitPct / 100) * UTS_N, 1);
 
-  const maxAllowable_N = UTS_N / inp.safetyFactor;
+  const safeSF = Math.max(Number.isFinite(inp.safetyFactor) ? inp.safetyFactor : 1, 0.1);
+  const maxAllowable_N = UTS_N / safeSF;
   if (T_ref_N > maxAllowable_N) {
     warnings.push(`Initial tension (${(T_ref_N / 1000).toFixed(1)} kN) exceeds UTS/SF limit (${(maxAllowable_N / 1000).toFixed(1)} kN)`);
   }
@@ -602,7 +606,7 @@ export function computeSagTension(inp: SagTensionInputs): SagTensionResults {
     const insulatorDrop_nw = inp.insulatorLength_m;
     const trNwInit = buildTrackTrace(
       T_ref_N, w_self, w_active_noWind, L, A_m2, E_initial, alpha, deltaT,
-      T_nw_init, inp.span_m, insulatorDrop_nw, inp.towerHeight_m, inp.minGroundClearance_m
+      T_nw_init, safeSpan, insulatorDrop_nw, inp.towerHeight_m, inp.minGroundClearance_m
     );
 
     // Track 2 — Final (post-creep modulus + creep equivalent temp offset)
@@ -611,7 +615,7 @@ export function computeSagTension(inp: SagTensionInputs): SagTensionResults {
     );
     const trNwFinal = buildTrackTrace(
       T_ref_N, w_self, w_active_noWind, L, A_m2, E_final, alpha, deltaT_final,
-      T_nw_final, inp.span_m, insulatorDrop_nw, inp.towerHeight_m, inp.minGroundClearance_m
+      T_nw_final, safeSpan, insulatorDrop_nw, inp.towerHeight_m, inp.minGroundClearance_m
     );
 
     perTempTraces.push({
@@ -665,13 +669,13 @@ export function computeSagTension(inp: SagTensionInputs): SagTensionResults {
     );
 
     // Swing/blowout geometry (use Final-track tension for display)
-    const sag_cat_w_final = catenarySag(T_w_final, w_active_wind, inp.span_m);
-    const sag_par_w_final = parabolicSag(T_w_final, w_active_wind, inp.span_m);
+    const sag_cat_w_final = catenarySag(T_w_final, w_active_wind, safeSpan);
+    const sag_par_w_final = parabolicSag(T_w_final, w_active_wind, safeSpan);
     const verticalSag_w_final = sag_cat_w_final * (w_active_noWind / w_active_wind);
 
     const W_ins_N = insulatorWeightKg * G;
-    const verticalForceAtSupport = W_ins_N + 0.5 * w_active_noWind * inp.span_m;
-    const horizontalForceAtSupport = F_wind_ins + 0.5 * w_active_wind_only * inp.span_m;
+    const verticalForceAtSupport = W_ins_N + 0.5 * w_active_noWind * safeSpan;
+    const horizontalForceAtSupport = F_wind_ins + 0.5 * w_active_wind_only * safeSpan;
     const swingAngleRad = Math.atan2(horizontalForceAtSupport, verticalForceAtSupport);
     const swingAngleDeg = swingAngleRad * (180 / Math.PI);
     const insulatorVerticalDrop = inp.insulatorLength_m * Math.cos(swingAngleRad);
@@ -683,8 +687,8 @@ export function computeSagTension(inp: SagTensionInputs): SagTensionResults {
     const totalBlowout = insulatorHorizontalDeflection + conductorBlowout;
 
     // Build traces for wind condition — Initial track
-    const sag_cat_w_init = catenarySag(T_w_init, w_active_wind, inp.span_m);
-    const sag_par_w_init = parabolicSag(T_w_init, w_active_wind, inp.span_m);
+    const sag_cat_w_init = catenarySag(T_w_init, w_active_wind, safeSpan);
+    const sag_par_w_init = parabolicSag(T_w_init, w_active_wind, safeSpan);
     const verticalSag_w_init = sag_cat_w_init * (w_active_noWind / w_active_wind);
     const clearance_w_init = inp.towerHeight_m - insulatorVerticalDrop - verticalSag_w_init;
 

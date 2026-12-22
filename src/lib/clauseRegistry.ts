@@ -27,6 +27,11 @@ import {
   REACTOR_CLEARANCES_CLAUSE_META,
   type ReactorClearancesClauseId,
 } from "./registries/reactorClearancesRegistry";
+import {
+  EARTHMAT_REGISTRY,
+  EARTHMAT_CLAUSE_META,
+  type EarthmatClauseId,
+} from "./registries/earthmatRegistry";
 import type { VerificationTag } from "./types/verification";
 
 export const CLAUSE_REGISTRY = {
@@ -64,6 +69,8 @@ export {
   LIGHTNING_PROTECTION_CLAUSE_META,
   REACTOR_CLEARANCES_REGISTRY,
   REACTOR_CLEARANCES_CLAUSE_META,
+  EARTHMAT_REGISTRY,
+  EARTHMAT_CLAUSE_META,
 };
 
 export type ClauseId =
@@ -72,7 +79,8 @@ export type ClauseId =
   | (typeof SAG_TENSION_REGISTRY)[keyof typeof SAG_TENSION_REGISTRY]
   | AirClearancesClauseId
   | LightningProtectionClauseId
-  | ReactorClearancesClauseId;
+  | ReactorClearancesClauseId
+  | EarthmatClauseId;
 
 /**
  * Resolves the VerificationTag for any ClauseId across all registries.
@@ -86,6 +94,9 @@ export function getClauseVerificationTag(clauseId: ClauseId | string): Verificat
   }
   if (clauseId in REACTOR_CLEARANCES_CLAUSE_META) {
     return REACTOR_CLEARANCES_CLAUSE_META[clauseId as ReactorClearancesClauseId].verification;
+  }
+  if (clauseId in EARTHMAT_CLAUSE_META) {
+    return EARTHMAT_CLAUSE_META[clauseId as EarthmatClauseId].verification;
   }
   if (clauseId.endsWith("_VERIFIED")) return "VERIFIED";
   if (clauseId.endsWith("_ANALYTICAL_DERIVATION")) return "ANALYTICAL_DERIVATION";
@@ -109,6 +120,10 @@ export function formatClauseDisplay(clauseId: ClauseId | string): string {
     const meta = REACTOR_CLEARANCES_CLAUSE_META[clauseId as ReactorClearancesClauseId];
     return `${meta.standard} — ${meta.reference}`;
   }
+  if (clauseId in EARTHMAT_CLAUSE_META) {
+    const meta = EARTHMAT_CLAUSE_META[clauseId as EarthmatClauseId];
+    return `${meta.standard} — ${meta.reference}`;
+  }
 
   // Determine the human-readable standard name from the prefix
   const standardName = clauseId.startsWith("IS802") ? "IS 802:2015"
@@ -120,6 +135,7 @@ export function formatClauseDisplay(clauseId: ClauseId | string): string {
     : clauseId.startsWith("EN50341") ? "BS EN 50341-1"
     : clauseId.startsWith("IEEE1427") ? "IEEE Std 1427"
     : clauseId.startsWith("IEEE998") ? "IEEE Std 998"
+    : clauseId.startsWith("IEEE80") ? "IEEE Std 80-2000"
     : clauseId.startsWith("IEC62305") ? "IEC 62305"
     : clauseId.startsWith("IEEEC5716") ? "IEEE C57.16"
     : clauseId.startsWith("TRENCH") ? "Trench Air-Core Reactor Paper"

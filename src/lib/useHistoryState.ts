@@ -34,14 +34,14 @@ export function useHistoryState<T>(
   initialDescription: string = "Initial state",
   storageKey?: string,
   onStateChange?: (state: T) => void,
-  resetToken?: string // When this token changes, history is cleared and initialState is adopted
+  initialTimestamp: number = 0
 ): HistoryControls<T> {
   const [isInitialized, setIsInitialized] = useState(false);
   const [past, setPast] = useState<HistoryEntry<T>[]>([]);
   const [present, setPresent] = useState<HistoryEntry<T>>({
     state: initialState,
     description: initialDescription,
-    timestamp: Date.now(),
+    timestamp: initialTimestamp,
   });
   const [future, setFuture] = useState<HistoryEntry<T>[]>([]);
 
@@ -49,43 +49,44 @@ export function useHistoryState<T>(
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Track whether current present has uncommitted changes
   const pendingDescriptionRef = useRef<string | null>(null);
+  const onStateChangeRef = useRef(onStateChange);
+  const lastNotifiedStateRef = useRef<T>(initialState);
 
-  // Reset history if resetToken changes (e.g., switched to a different case)
   useEffect(() => {
-    if (isInitialized) {
-      setPast([]);
-      setFuture([]);
-      setPresent({
-        state: initialState,
-        description: initialDescription,
-        timestamp: Date.now(),
-      });
+    onStateChangeRef.current = onStateChange;
+  }, [onStateChange]);
+
+  // Clear pending debounce timer on unmount
+  useEffect(() => {
+    return () => {
       if (debounceRef.current) {
         clearTimeout(debounceRef.current);
         debounceRef.current = null;
-        pendingDescriptionRef.current = null;
       }
-    }
-  }, [resetToken]);
+    };
+  }, []);
 
-  // Load from localStorage on mount
+  // Load from localStorage on mount (deferred cleanly via microtask)
   useEffect(() => {
-    if (storageKey && typeof window !== "undefined") {
-      try {
-        const stored = localStorage.getItem(storageKey);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed.present) {
-            setPast(parsed.past || []);
-            setPresent(parsed.present);
-            setFuture(parsed.future || []);
+    queueMicrotask(() => {
+      if (storageKey && typeof window !== "undefined") {
+        try {
+          const stored = localStorage.getItem(storageKey);
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (parsed.present) {
+              setPast(parsed.past || []);
+              setPresent(parsed.present);
+              setFuture(parsed.future || []);
+              lastNotifiedStateRef.current = parsed.present.state;
+            }
           }
+        } catch (err) {
+          console.error("Failed to parse history state from localStorage", err);
         }
-      } catch (e) {
-        console.error("Failed to parse history state from localStorage", e);
       }
-    }
-    setIsInitialized(true);
+      setIsInitialized(true);
+    });
   }, [storageKey]);
 
   // Save to localStorage whenever state changes
@@ -94,7 +95,7 @@ export function useHistoryState<T>(
       const saveToStorage = (pastToSave: HistoryEntry<T>[], futureToSave: HistoryEntry<T>[]) => {
         try {
           localStorage.setItem(storageKey, JSON.stringify({ past: pastToSave, present, future: futureToSave }));
-        } catch (e) {
+        } catch {
           // QuotaExceededError — prune oldest history entries and retry
           if (pastToSave.length > 1) {
             const prunedPast = pastToSave.slice(Math.ceil(pastToSave.length / 2));
@@ -114,30 +115,13 @@ export function useHistoryState<T>(
     }
   }, [past, present, future, isInitialized, storageKey]);
 
-  // Notify parent of state changes
+  // Notify parent only when present.state actually diverges from initial/synced state
   useEffect(() => {
-    if (isInitialized && onStateChange) {
-      onStateChange(present.state);
+    if (isInitialized && present.state !== lastNotifiedStateRef.current) {
+      lastNotifiedStateRef.current = present.state;
+      onStateChangeRef.current?.(present.state);
     }
   }, [present.state, isInitialized]);
-
-  // Push current present to past and set new present
-  const pushState = useCallback((newState: T, description: string) => {
-    setPast(prev => {
-      const newPast = [...prev, present];
-      // Cap history size
-      if (newPast.length > MAX_HISTORY) {
-        return newPast.slice(newPast.length - MAX_HISTORY);
-      }
-      return newPast;
-    });
-    setPresent({
-      state: newState,
-      description,
-      timestamp: Date.now(),
-    });
-    setFuture([]); // Clear redo stack on new action
-  }, [present]);
 
   // setState — debounced: rapid changes batch into one commit
   const setState = useCallback((next: T, description?: string) => {

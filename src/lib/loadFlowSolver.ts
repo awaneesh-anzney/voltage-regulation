@@ -125,22 +125,23 @@ export function runNewtonRaphsonLoadFlow(
   tolerance: number = 0.0001
 ): LoadFlowResult {
   const n = busesInput.length;
+  const safeBaseMva = baseMva > 0 ? baseMva : 100;
   const buses = busesInput.map(b => ({ ...b }));
   const branches = branchesInput.map(br => ({ ...br }));
 
   // Bus ID mapping to index (0 to n-1)
   const idMap = new Map<number, number>();
   buses.forEach((b, i) => idMap.set(b.id, i));
+  const validBranches = branches.filter(br => idMap.has(br.fromBus) && idMap.has(br.toBus));
 
   // Build Ybus Matrix
   const Y: Complex[][] = Array.from({ length: n }, () =>
     Array.from({ length: n }, () => ({ r: 0, i: 0 }))
   );
 
-  branches.forEach(br => {
-    const fIdx = idMap.get(br.fromBus);
-    const tIdx = idMap.get(br.toBus);
-    if (fIdx === undefined || tIdx === undefined) return;
+  validBranches.forEach(br => {
+    const fIdx = idMap.get(br.fromBus)!;
+    const tIdx = idMap.get(br.toBus)!;
 
     // Series admittance y = 1 / (r + jx)
     const z = { r: br.r, i: br.x };
@@ -216,7 +217,7 @@ export function runNewtonRaphsonLoadFlow(
     maxMismatch = 0;
 
     nonSlackIndices.forEach((i, idx) => {
-      const pSched = (buses[i].pGen - buses[i].pLoad) / baseMva;
+      const pSched = (buses[i].pGen - buses[i].pLoad) / safeBaseMva;
       dP[idx] = pSched - P_calc[i];
       if (Math.abs(dP[idx]) > maxMismatch) {
         maxMismatch = Math.abs(dP[idx]);
@@ -224,7 +225,7 @@ export function runNewtonRaphsonLoadFlow(
     });
 
     pqIndices.forEach((i, idx) => {
-      const qSched = (buses[i].qGen - buses[i].qLoad) / baseMva;
+      const qSched = (buses[i].qGen - buses[i].qLoad) / safeBaseMva;
       dQ[idx] = qSched - Q_calc[i];
       if (Math.abs(dQ[idx]) > maxMismatch) {
         maxMismatch = Math.abs(dQ[idx]);
@@ -253,7 +254,6 @@ export function runNewtonRaphsonLoadFlow(
         if (i === j) {
           // Off diagonal sums needed for diagonal element
           let dPdThetaDiag = 0;
-          let dPdVDiag = 0;
           for (let k = 0; k < n; k++) {
             if (k !== i) {
               const vk = buses[k].v;
@@ -262,7 +262,6 @@ export function runNewtonRaphsonLoadFlow(
               const Bik = Y[i][k].i;
               const diff = ti - tk;
               dPdThetaDiag += vk * (-Gik * Math.sin(diff) + Bik * Math.cos(diff));
-              dPdVDiag += vk * (Gik * Math.cos(diff) + Bik * Math.sin(diff));
             }
           }
           J[rIdx][cIdx] = vi * dPdThetaDiag; // H_ii
@@ -374,8 +373,8 @@ export function runNewtonRaphsonLoadFlow(
   }
 
   // 6. Calculate Slack / PV generation results
-  // Compute line flows
-  const calculatedBranches = branches.map(br => {
+  // Compute line flows (only over valid branches referencing existing buses)
+  const calculatedBranches = validBranches.map(br => {
     const fIdx = idMap.get(br.fromBus)!;
     const tIdx = idMap.get(br.toBus)!;
     const vi = buses[fIdx].v;
@@ -410,13 +409,13 @@ export function runNewtonRaphsonLoadFlow(
     const I_t_conj = { r: I_t.r, i: -I_t.i };
     const S_t = mul(Vj_complex, I_t_conj);
 
-    const pFromTo = S_f.r * baseMva;
-    const qFromTo = S_f.i * baseMva;
+    const pFromTo = S_f.r * safeBaseMva;
+    const qFromTo = S_f.i * safeBaseMva;
 
-    const pToFrom = S_t.r * baseMva;
-    const qToFrom = S_t.i * baseMva;
+    const pToFrom = S_t.r * safeBaseMva;
+    const qToFrom = S_t.i * safeBaseMva;
 
-    const losses = (S_f.r + S_t.r) * baseMva;
+    const losses = (S_f.r + S_t.r) * safeBaseMva;
 
     return {
       id: br.id,
@@ -448,8 +447,8 @@ export function runNewtonRaphsonLoadFlow(
     const I_inj_conj = { r: I_inj.r, i: -I_inj.i };
     const S_inj = mul(Vi_complex, I_inj_conj);
 
-    const calculated_P = S_inj.r * baseMva;
-    const calculated_Q = S_inj.i * baseMva;
+    const calculated_P = S_inj.r * safeBaseMva;
+    const calculated_Q = S_inj.i * safeBaseMva;
 
     if (b.type === 'Slack') {
       b.pGen = round(calculated_P + b.pLoad, 2);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { ShieldAlert, Settings2, Link2, GitCompare, ArrowRight } from "lucide-react";
+import { ShieldAlert, Link2, GitCompare } from "lucide-react";
 import { calculateProtection } from "@/lib/protectionEngine";
 import type { ProtectionInputs, RelaySettings, IEC_CURVE_TYPE } from "@/lib/protectionEngine";
 
@@ -12,10 +12,6 @@ function InputField({ label, value, unit, onChange, linked, linkSource, step = 1
 }) {
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
-
-  if (!isFocused && localValue !== String(value)) {
-    setLocalValue(String(value));
-  }
 
   return (
     <div className="space-y-1">
@@ -151,8 +147,8 @@ export function ProtectionCanvas({ inputs }: { inputs: ProtectionInputs }) {
   const results = useMemo(() => calculateProtection(inputs), [inputs]);
 
   // Log-Log Plot logic
-  const minI = Math.min(inputs.upstreamRelay.psm, inputs.downstreamRelay.psm) * 0.8;
-  const maxI = Math.max(inputs.faultCurrentA * 1.5, inputs.upstreamRelay.psm * 20);
+  const minI = Math.max(Math.min(inputs.upstreamRelay.psm, inputs.downstreamRelay.psm) * 0.8, 1);
+  const maxI = Math.max(inputs.faultCurrentA * 1.5, Math.max(inputs.upstreamRelay.psm, 1) * 20, minI * 2);
   const minT = 0.01;
   const maxT = 100;
 
@@ -162,7 +158,8 @@ export function ProtectionCanvas({ inputs }: { inputs: ProtectionInputs }) {
   const getX = (I: number) => {
     const minLog = Math.log10(minI);
     const maxLog = Math.log10(maxI);
-    return ((Math.log10(Math.max(I, minI)) - minLog) / (maxLog - minLog)) * w;
+    const span = Math.max(maxLog - minLog, 0.001);
+    return ((Math.log10(Math.max(I, minI)) - minLog) / span) * w;
   };
 
   const getY = (T: number) => {
@@ -205,7 +202,9 @@ export function ProtectionCanvas({ inputs }: { inputs: ProtectionInputs }) {
         </div>
         <div className={`p-4 border rounded-xl flex flex-col items-center justify-center ${results.isCoordinated ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-red-500/5 border-red-500/20'}`}>
            <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold mb-1">Discrimination Margin (Δt)</div>
-           <div className="text-[22px] font-mono font-bold text-foreground">{results.discriminationMarginS.toFixed(3)} s</div>
+           <div className="text-[22px] font-mono font-bold text-foreground">
+             {Number.isFinite(results.discriminationMarginS) ? `${results.discriminationMarginS.toFixed(3)} s` : "No Trip"}
+           </div>
            <div className={`text-[10px] font-semibold mt-1 ${results.isCoordinated ? 'text-emerald-400' : 'text-red-400'}`}>
              {results.isCoordinated ? 'Coordinated' : 'Risk of miscoordination'}
            </div>
@@ -213,7 +212,7 @@ export function ProtectionCanvas({ inputs }: { inputs: ProtectionInputs }) {
       </div>
 
       {/* TCC Graph */}
-      <div className="p-4 bg-card border border-border rounded-xl">
+      <div className="p-4 bg-card border border-border rounded-xl relative">
         <div className="flex gap-4 mb-4 justify-center">
           <div className="flex items-center gap-2"><div className="w-3 h-1 bg-teal-500" /> <span className="text-xs text-muted-foreground">Downstream (Primary)</span></div>
           <div className="flex items-center gap-2"><div className="w-3 h-1 bg-blue-500" /> <span className="text-xs text-muted-foreground">Upstream (Backup)</span></div>

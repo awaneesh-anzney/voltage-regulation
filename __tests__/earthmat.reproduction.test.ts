@@ -2,8 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   calculateEarthmat,
   EarthmatInput,
-  calculateDf,
-  calculateEquivalentDiameter,
 } from '../src/lib/earthmatEngine';
 
 describe('Earthmat Engine - Reproduction Mode (Matches PDF Sheet Exactly)', () => {

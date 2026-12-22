@@ -45,10 +45,6 @@ function InputField({
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
 
-  if (!isFocused && localValue !== String(value)) {
-    setLocalValue(String(value));
-  }
-
   return (
     <div className="space-y-1">
       <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block truncate" title={label}>

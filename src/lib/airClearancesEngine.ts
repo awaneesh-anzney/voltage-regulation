@@ -705,16 +705,16 @@ export function computeEn50341Clearances(input: En50341Input): En50341Result {
   };
 
   if (input.kaMode === "manual" && input.kaManual) {
-    const H = Math.max(1, altitudeM);
+    const H = altitudeM;
     ka = {
       ff_pe: Math.max(0.2, Math.min(1.0, input.kaManual.ff_pe)),
       ff_pp: Math.max(0.2, Math.min(1.0, input.kaManual.ff_pp)),
       sf: Math.max(0.2, Math.min(1.0, input.kaManual.sf)),
       pf: Math.max(0.2, Math.min(1.0, input.kaManual.pf)),
-      m_ff_pe: -(8150 / H) * Math.log(Math.max(0.2, input.kaManual.ff_pe)),
-      m_ff_pp: -(8150 / H) * Math.log(Math.max(0.2, input.kaManual.ff_pp)),
-      m_sf: -(8150 / H) * Math.log(Math.max(0.2, input.kaManual.sf)),
-      m_pf: -(8150 / H) * Math.log(Math.max(0.2, input.kaManual.pf)),
+      m_ff_pe: H > 0 ? -(8150 / H) * Math.log(Math.max(0.2, input.kaManual.ff_pe)) : 0,
+      m_ff_pp: H > 0 ? -(8150 / H) * Math.log(Math.max(0.2, input.kaManual.ff_pp)) : 0,
+      m_sf: H > 0 ? -(8150 / H) * Math.log(Math.max(0.2, input.kaManual.sf)) : 0,
+      m_pf: H > 0 ? -(8150 / H) * Math.log(Math.max(0.2, input.kaManual.pf)) : 0,
       source: "MANUAL",
     };
     activeClauses.add(AIR_CLEARANCES_REGISTRY.enKaSpotTableE2);
@@ -949,17 +949,20 @@ export function computeIeee1427Clearances(input: Ieee1427Input): Ieee1427Result 
   const EJ_kV = Ej_kV + VPF_kV;
 
   // 6. Incoming surge crest time (Slide 16, fixing missing tau typo)
+  const safeTau_us = Math.max(1, input.tailTimeConstant_tau_us);
   const crestArg = Math.min(0.9999, Math.max(1e-4, (0.77 * Ed + VPF_kV) / (2 * E_crest)));
-  const t_crest_us = -input.tailTimeConstant_tau_us * Math.log(crestArg);
+  const t_crest_us = -safeTau_us * Math.log(crestArg);
 
   // 7. Transformer oscillation time-to-crest tT (Slide 17, Z * CT in µs = Z * nF * 1e-3)
-  const ZCT_us = input.surgeImpedance_Z_ohm * input.transformerCap_CT_nF * 1e-3;
+  const safeZ_ohm = Math.max(1, input.surgeImpedance_Z_ohm);
+  const safeCT_nF = Math.max(0, input.transformerCap_CT_nF);
+  const ZCT_us = safeZ_ohm * safeCT_nF * 1e-3;
   const tT_us =
     Math.PI * Math.sqrt((TA + TT) * (ZCT_us + TT + TA)) +
     EA_kV / Math.max(1, S_transformer_kV_us);
 
   // 8. BIL selection (Slides 17-18, fixing Slide 18 <= 1.15 typo)
-  const SF = input.safetyFactorNonSelfRestoring;
+  const SF = Math.max(0.5, input.safetyFactorNonSelfRestoring);
   let requiredBIL_transformer_kV: number;
   if (t_crest_us < 60) {
     if (tT_us > 3.0) {

@@ -125,27 +125,38 @@ export interface FaultResults {
 
 export function calculateFaults(input: FaultInput): FaultResults {
   const {
-    voltageKv,
-    sourceMva,
-    lineLengthKm,
-    lineRPerKm,
-    lineXPerKm,
+    voltageKv: rawVoltageKv,
+    sourceMva: rawSourceMva,
+    lineLengthKm: rawLineLengthKm,
+    lineRPerKm: rawLineRPerKm,
+    lineXPerKm: rawLineXPerKm,
     zeroSeqRMultiplier = 3.0,
     zeroSeqXMultiplier = 3.0,
-    cFactor = 1.1,
+    cFactor: rawCFactor = 1.1,
     sourceGroundingType = "solid",
     sourceR0Mult = 2.0,
     sourceX0Mult = 2.0,
-    faultLocationKm = lineLengthKm,
+    faultLocationKm: rawFaultLocationKm,
     includeTransformer = false,
-    transformerMva = 100,
-    transformerReactancePct = 12.5,
+    transformerMva: rawTransformerMva = 100,
+    transformerReactancePct: rawTransformerReactancePct = 12.5,
     transformerVectorGroup = "Dyn",
     faultType = "far-from-generator",
     generatorRatedCurrentKa = 2.0,
     breakerDelayS = 0.05,
-    tk1 = 1.0,
+    tk1: rawTk1 = 1.0,
   } = input;
+
+  const voltageKv = Math.max(Number.isFinite(rawVoltageKv) ? rawVoltageKv : 0.001, 0.001);
+  const sourceMva = Math.max(Number.isFinite(rawSourceMva) ? rawSourceMva : 0.001, 0.001);
+  const lineLengthKm = Math.max(Number.isFinite(rawLineLengthKm) ? rawLineLengthKm : 0, 0);
+  const lineRPerKm = Math.max(Number.isFinite(rawLineRPerKm) ? rawLineRPerKm : 0, 0);
+  const lineXPerKm = Math.max(Number.isFinite(rawLineXPerKm) ? rawLineXPerKm : 0, 0);
+  const cFactor = Math.max(Number.isFinite(rawCFactor) ? rawCFactor : 1.1, 0.001);
+  const faultLocationKm = Number.isFinite(rawFaultLocationKm) ? (rawFaultLocationKm as number) : lineLengthKm;
+  const transformerMva = Math.max(Number.isFinite(rawTransformerMva) ? rawTransformerMva : 100, 0.001);
+  const transformerReactancePct = Math.max(Number.isFinite(rawTransformerReactancePct) ? rawTransformerReactancePct : 12.5, 0.001);
+  const tk1 = Math.max(Number.isFinite(rawTk1) ? rawTk1 : 1.0, 0);
 
   const f = 50; // Frequency 50 Hz
 
@@ -203,9 +214,9 @@ export function calculateFaults(input: FaultInput): FaultResults {
   // Zero-sequence contribution is excluded (motors are typically delta-connected or ungrounded star).
   const mc = input.motorContribution;
   const includeMotor = mc?.includeMotor ?? false;
-  const motorMva = mc?.totalMotorMva ?? 10;
-  const motorXdPercent = mc?.motorXdPercent ?? 20;
-  const motorXRRatio = mc?.motorXRRatio ?? 10;
+  const motorMva = Math.max(mc?.totalMotorMva ?? 10, 0);
+  const motorXdPercent = Math.max(mc?.motorXdPercent ?? 20, 0.001);
+  const motorXRRatio = Math.max(mc?.motorXRRatio ?? 10, 0.001);
 
   let rMotor = 0;
   let xMotor = 0;
@@ -416,7 +427,6 @@ function round(val: number, decimals: number): number {
 interface Complex { r: number; x: number; }
 
 const add = (c1: Complex, c2: Complex): Complex => ({ r: c1.r + c2.r, x: c1.x + c2.x });
-const sub = (c1: Complex, c2: Complex): Complex => ({ r: c1.r - c2.r, x: c1.x - c2.x });
 const mul = (c1: Complex, c2: Complex): Complex => ({
   r: c1.r * c2.r - c1.x * c2.x,
   x: c1.r * c2.x + c1.x * c2.r

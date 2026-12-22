@@ -8,7 +8,7 @@
 //  - UNVERIFIED / STUB: no closed-form source was available (IEC chart values Fig.9/10/12);
 //    do NOT use in production until real chart data or Annex polynomial fits are supplied
 
-import { EngineTraceOutput, TraceableParameter, VerificationTag, SCTraceKey, VERIFICATION_SEVERITY } from "./types/verification";
+import { EngineTraceOutput, TraceableParameter, SCTraceKey, VERIFICATION_SEVERITY } from "./types/verification";
 import { CLAUSE_REGISTRY } from "./clauseRegistry";
 import { SCInputs, SCResults, SolverResult, SolverDiagnostics, SCSolverError, FfdMethod } from "./types/scForcesTypes";
 export type { SCInputs, SCResults, SolverResult, SolverDiagnostics, FfdMethod };
@@ -491,7 +491,7 @@ function computeXiAnnexA9Diagnostic(j: number, epsilon_st: number): SolverResult
   if (j <= 0) return { value: 0.0, converged: true, iterations: 0, residual: 0 };
   let lo = Math.pow(j, 2 / 3) * 0.99, hi = j * 1.01;
   const resid = (x: number) => x ** 3 + epsilon_st * x ** 2 - j ** 2 * (1 + epsilon_st);
-  let rLo = resid(lo);
+  const rLo = resid(lo);
   const maxIter = 200, tol = 1e-9;
   let iter = 0, mid = lo, r = rLo;
   for (iter = 0; iter < maxIter; iter++) {

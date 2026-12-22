@@ -6,7 +6,7 @@ import {
   AlertTriangle, CheckCircle2, XCircle, ArrowRight, Thermometer,
   FileText, Sliders, Printer
 } from "lucide-react";
-import { computeSagTension, getDefaultSagTensionInputs } from "@/lib/sagTensionEngine";
+import { computeSagTension } from "@/lib/sagTensionEngine";
 import type { SagTensionInputs, SagTensionResults } from "@/lib/sagTensionEngine";
 import { CONDUCTOR_LIBRARY, getConductorTypes, getConductorsByType } from "@/lib/conductorLibrary";
 import { getClearanceSpec } from "@/lib/ceaClearances";
@@ -54,10 +54,6 @@ function InputField({ label, value, unit, onChange, disabled, step, placeholder,
   const isNumberField = type === 'number' || typeof value === 'number' || (value === "" && unit !== undefined);
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
-
-  if (!isFocused && localValue !== String(value)) {
-    setLocalValue(String(value));
-  }
 
   return (
     <div className="space-y-1">
@@ -178,7 +174,7 @@ export function SagTensionInspector({ inputs, onUpdateInputs, results }: {
           <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Standard</span>
           <select
             value={inputs.standard || 'IS802'}
-            onChange={(e) => onUpdateInputs({ standard: e.target.value as any })}
+            onChange={(e) => onUpdateInputs({ standard: e.target.value as 'IS802' | 'IEC60826' })}
             className="bg-card border border-border rounded px-2 py-1 text-[11px] text-foreground focus:outline-none focus:border-teal-500/30 cursor-pointer"
           >
             <option value="IS802">IS 802:2015 (India)</option>
@@ -314,7 +310,7 @@ export function SagTensionInspector({ inputs, onUpdateInputs, results }: {
                   <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Terrain Cat.</label>
                   <select
                     value={inputs.terrainCategory || 2}
-                    onChange={(e) => onUpdateInputs({ terrainCategory: parseInt(e.target.value) as any })}
+                    onChange={(e) => onUpdateInputs({ terrainCategory: parseInt(e.target.value) as 1 | 2 | 3 })}
                     className="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-[12px] text-foreground focus:outline-none focus:border-blue-500/30 cursor-pointer"
                   >
                     <option value={1}>Category 1 (Open)</option>
@@ -326,7 +322,7 @@ export function SagTensionInspector({ inputs, onUpdateInputs, results }: {
                   <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Reliability</label>
                   <select
                     value={inputs.reliabilityLevel || 1}
-                    onChange={(e) => onUpdateInputs({ reliabilityLevel: parseInt(e.target.value) as any })}
+                    onChange={(e) => onUpdateInputs({ reliabilityLevel: parseInt(e.target.value) as 1 | 2 | 3 })}
                     className="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-[12px] text-foreground focus:outline-none focus:border-blue-500/30 cursor-pointer"
                   >
                     <option value={1}>Level 1 (≤400kV)</option>
@@ -415,7 +411,7 @@ export function SagTensionInspector({ inputs, onUpdateInputs, results }: {
             <label className="text-[11px] font-medium text-muted-foreground">Tower Type</label>
             <select
               value={inputs.towerType ?? 'suspension'}
-              onChange={(e) => onUpdateInputs({ towerType: e.target.value as any })}
+              onChange={(e) => onUpdateInputs({ towerType: e.target.value as 'suspension' | 'tension' | 'deadend' })}
               className="bg-background border border-border rounded-lg px-3 py-2 text-[12px] text-foreground focus:outline-none focus:border-teal-500/30"
             >
               <option value="suspension">Suspension</option>
@@ -475,7 +471,7 @@ function ClearanceGauge({ clearance_m, required_m }: { clearance_m: number; requ
   const widthPct = Math.max(0, Math.min(100, 50 + marginPct));
   
   return (
-    <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden relative mt-2">
+    <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden relative mt-2">
       <div className="h-full rounded-full transition-all" 
            style={{ width: `${widthPct}%`, backgroundColor: colors[status] }} />
     </div>
@@ -487,10 +483,10 @@ export function SagTensionEquationTrace({ results, inputs, selectedTemp, onSelec
   results: SagTensionResults; inputs: SagTensionInputs;
   selectedTemp: number; onSelectedTempChange: (t: number) => void;
 }) {
+  const [trackView, setTrackView] = useState<'initial' | 'final'>('final');
   const { trace } = results;
   if (!trace) return null;
 
-  const [trackView, setTrackView] = useState<'initial' | 'final'>('final');
   const tempCases = Array.from(new Set(trace.perTempTraces?.map(t => t.temperature_C) || []));
   const currentTemp = tempCases.includes(selectedTemp) ? selectedTemp : (tempCases[0] ?? 32);
   
@@ -987,7 +983,7 @@ function SagTensionWhatIf({ inputs }: { inputs: SagTensionInputs }) {
         </h3>
         <select
           value={param}
-          onChange={(e) => setParam(e.target.value as any)}
+          onChange={(e) => setParam(e.target.value as "span_m" | "windZone" | "temperature")}
           className="bg-background border border-border rounded-lg px-3 py-1.5 text-[12px] text-foreground focus:outline-none focus:border-teal-500/30"
         >
           <option value="span_m">Sweep Span Length</option>
@@ -1364,12 +1360,12 @@ export function SagTensionBrokenWire({ inputs, results }: { inputs: SagTensionIn
     <div className="space-y-6 animate-in fade-in duration-300">
       <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex gap-3">
         <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
-        <div className="text-[12px] text-amber-200">
+        <div className="text-[12px] text-amber-900 dark:text-amber-200">
           <p className="font-semibold mb-1">Unverified Load Factor</p>
           <p>
             The Longitudinal Load Factor applied here ({bw.loadFactorApplied_pct}%) is purely user-defined. 
             IS 802 and other standards recommend specific percentages based on tower geometry, wind zones, and reliability levels. 
-            <strong> You must independently verify this factor against your utility's design standard.</strong>
+            <strong> You must independently verify this factor against your utility&apos;s design standard.</strong>
           </p>
         </div>
       </div>

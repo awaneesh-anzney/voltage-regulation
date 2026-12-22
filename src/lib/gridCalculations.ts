@@ -75,8 +75,10 @@ export function calculateRegulation(
   oltcPct: number,
   statcomEnabled: boolean, statcomBus: string, statcomMvar: number
 ): CalculationOutput {
-  const sinphi = Math.sqrt(1 - pf * pf);
-  const Vs = Vn * (1 + oltcPct / 100);
+  const safePf = Math.min(Math.max(Number.isFinite(pf) ? pf : 0.9, 0), 1);
+  const sinphi = Math.sqrt(Math.max(0, 1 - safePf * safePf));
+  const safeVn = Math.max(Number.isFinite(Vn) ? Vn : 1, 0.001);
+  const Vs = Math.max(safeVn * (1 + oltcPct / 100), 0.001);
   const results: SegmentResult[] = [];
   let cumulativeReg = 0;
   let Vcurrent = Vs;
@@ -85,7 +87,7 @@ export function calculateRegulation(
 
   segs.forEach((seg, i) => {
     const apparentLoad = seg.mva * seg.df;
-    const P_flow = apparentLoad * pf;
+    const P_flow = apparentLoad * safePf;
     let Q_flow = apparentLoad * sinphi;
 
     // STATCOM provides local reactive power, reducing the reactive power 
@@ -99,7 +101,7 @@ export function calculateRegulation(
     const I = (S_eff * 1000) / (Math.sqrt(3) * Vs);
     
     // Power factor components for this specific segment after compensation
-    const current_pf = S_eff > 0 ? P_flow / S_eff : pf;
+    const current_pf = S_eff > 0 ? P_flow / S_eff : safePf;
     const current_sinphi = S_eff > 0 ? Q_flow / S_eff : sinphi;
 
     const Rdrop = I * R * seg.km * Math.sqrt(3) / 1000;
@@ -154,7 +156,7 @@ export function runOptimizer(
   segs: SegmentInput[], Vn: number, pf: number, limit: number, currentConductor: string
 ): OptimalConfig {
   const conductorKeys = Object.keys(CONDUCTORS);
-  const currentCondIdx = conductorKeys.indexOf(currentConductor);
+  const currentCondIdx = Math.max(0, conductorKeys.indexOf(currentConductor));
 
   let bestConfig: OptimalConfig = { tap: 0, statcomBus: 0, statcomMvar: 0, conductor: currentConductor, peakReg: 999, totalLoss: 999 };
 

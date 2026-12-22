@@ -1,60 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { TrustBadge, TrustLevel } from "@/lib/trustSystem";
-import { AlertTriangle, RefreshCw, CheckCircle2, HelpCircle, XCircle, BookOpen, ExternalLink, ShieldAlert, MinusCircle, Info } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import type { ClauseId } from "@/lib/clauseRegistry";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
-
-// ─── Trust Badge ───
-const BADGE_CONFIG: Record<TrustLevel, { bg: string; text: string; border: string; icon: React.ElementType; fullLabel: string }> = {
-  verified:    { bg: "bg-emerald-500/15", text: "text-emerald-400", border: "border-emerald-500/25", icon: CheckCircle2, fullLabel: "Verified" },
-  approximate: { bg: "bg-amber-500/15",   text: "text-amber-400",   border: "border-amber-500/25",   icon: HelpCircle,   fullLabel: "Approximate" },
-  unverified:  { bg: "bg-red-500/15",     text: "text-red-400",     border: "border-red-500/25",     icon: XCircle,      fullLabel: "Unverified" },
-};
-
-export function TrustIndicator({ badge, value, unit }: { badge?: TrustBadge; value: string; unit?: string }) {
-  const [showTooltip, setShowTooltip] = useState(false);
-
-  if (!badge) {
-    return (
-      <span className="font-mono text-foreground">
-        {value}{unit && <span className="text-muted-foreground ml-1">{unit}</span>}
-      </span>
-    );
-  }
-
-  const config = BADGE_CONFIG[badge.level];
-  const Icon = config.icon;
-
-  return (
-    <span className="inline-flex items-center gap-1.5 relative">
-      <span className="font-mono text-foreground">
-        {value}{unit && <span className="text-muted-foreground ml-1">{unit}</span>}
-      </span>
-      <span
-        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border cursor-help ${config.bg} ${config.text} ${config.border}`}
-        onMouseEnter={() => setShowTooltip(true)}
-        onMouseLeave={() => setShowTooltip(false)}
-      >
-        <Icon className="w-2.5 h-2.5" />
-        {badge.label}
-      </span>
-
-      {/* Tooltip */}
-      {showTooltip && (
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3 bg-popover border border-border rounded-xl shadow-xl z-50 pointer-events-none">
-          <div className={`text-[11px] font-bold ${config.text} mb-1`}>
-            {config.fullLabel}
-            {badge.tolerance && <span className="text-muted-foreground font-normal ml-1">{badge.tolerance}</span>}
-          </div>
-          <div className="text-[11px] text-foreground/90 leading-relaxed">{badge.detail}</div>
-          <div className="text-[10px] text-muted-foreground/80 mt-1.5 font-mono">📎 {badge.source}</div>
-        </div>
-      )}
-    </span>
-  );
-}
 
 // ─── Stale Data Warning Banner ───
 export function StaleWarning({ message, onRecalculate, onDismiss }: {

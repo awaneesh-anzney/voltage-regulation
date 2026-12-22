@@ -39,10 +39,6 @@ function InputField({
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
 
-  if (!isFocused && localValue !== String(value)) {
-    setLocalValue(String(value));
-  }
-
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-1">
@@ -947,7 +943,7 @@ export function AirClearancesCanvas({
                 <XAxis dataKey="altitudeM" tick={{ fontSize: 11 }} unit=" m" />
                 <YAxis tick={{ fontSize: 11 }} unit=" m" />
                 <Tooltip
-                  contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: "12px" }}
+                  contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: "12px", color: "#f8fafc" }}
                 />
                 <Legend />
                 <Line type="monotone" dataKey="en_Del_m" name="EN 50341 Del (m)" stroke="#3b82f6" strokeWidth={2} />

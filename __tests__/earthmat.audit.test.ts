@@ -4,7 +4,6 @@ import {
   EarthmatInput,
   calculateDf,
   calculateEquivalentDiameter,
-  MATERIAL_DB,
 } from '../src/lib/earthmatEngine';
 
 describe('Earthmat Engine - Technical Audit & Physics Reconciliation', () => {

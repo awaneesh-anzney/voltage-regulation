@@ -3,7 +3,6 @@ import {
   calculateEarthmat,
   EarthmatInput,
   calculateDf,
-  calculateEquivalentDiameter,
   MATERIAL_DB,
 } from '../src/lib/earthmatEngine';
 

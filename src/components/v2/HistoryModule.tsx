@@ -2,15 +2,30 @@
 
 import { useState, useMemo } from "react";
 import {
-  History, RotateCcw, Clock, ChevronDown, ChevronRight,
-  Zap, Cable, ShieldAlert, Settings, Link2, Search,
-  Trash2, AlertTriangle, Download, Filter, Network,
-  DollarSign, Shield, Gauge, Activity, Sparkles, FileText, X
+  History, RotateCcw, Clock,
+  Cable, ShieldAlert, Settings, Search,
+  Trash2, AlertTriangle, Download, Network,
+  DollarSign, Shield, Gauge, Activity, X, Compass, Maximize2, CloudLightning, Magnet, Scale
 } from "lucide-react";
 import type { HistoryEntry } from "@/lib/useHistoryState";
+import type { ModuleId } from "@/components/v2/Sidebar";
 
 // ─── Module Metadata ───
-type ModuleKey = "fault" | "scforces" | "sagtension" | "ctsizing" | "protection" | "loadflow" | "losses" | "initial" | "general";
+type ModuleKey =
+  | "fault"
+  | "scforces"
+  | "sagtension"
+  | "conductorsizing"
+  | "ctsizing"
+  | "protection"
+  | "loadflow"
+  | "losses"
+  | "earthmat"
+  | "airclearances"
+  | "lightning"
+  | "reactorclearances"
+  | "initial"
+  | "general";
 
 interface ModuleMeta {
   label: string;
@@ -21,20 +36,30 @@ interface ModuleMeta {
 }
 
 const MODULE_META: Record<ModuleKey, ModuleMeta> = {
-  fault:       { label: "Fault Analysis",     icon: ShieldAlert, color: "text-blue-500",    bgColor: "bg-blue-500/10",    borderColor: "border-blue-500/30" },
-  scforces:    { label: "SC Forces",          icon: Activity,    color: "text-emerald-500",  bgColor: "bg-emerald-500/10",  borderColor: "border-emerald-500/30" },
-  sagtension:  { label: "Sag-Tension",        icon: Cable,       color: "text-amber-500",    bgColor: "bg-amber-500/10",    borderColor: "border-amber-500/30" },
-  ctsizing:    { label: "CT Sizing",          icon: Gauge,       color: "text-purple-500",   bgColor: "bg-purple-500/10",   borderColor: "border-purple-500/30" },
-  protection:  { label: "Protection",         icon: Shield,      color: "text-red-500",      bgColor: "bg-red-500/10",      borderColor: "border-red-500/30" },
-  loadflow:    { label: "Load Flow",          icon: Network,     color: "text-indigo-500",   bgColor: "bg-indigo-500/10",   borderColor: "border-indigo-500/30" },
-  losses:      { label: "Losses & ROI",       icon: DollarSign,  color: "text-green-500",    bgColor: "bg-green-500/10",    borderColor: "border-green-500/30" },
-  initial:     { label: "System",             icon: Settings,    color: "text-slate-500",    bgColor: "bg-slate-500/10",    borderColor: "border-slate-500/30" },
-  general:     { label: "General",            icon: Settings,    color: "text-muted-foreground", bgColor: "bg-accent/50", borderColor: "border-border" },
+  fault:             { label: "Fault Analysis",     icon: ShieldAlert,    color: "text-blue-500",    bgColor: "bg-blue-500/10",    borderColor: "border-blue-500/30" },
+  scforces:          { label: "SC Forces",          icon: Activity,       color: "text-emerald-500", bgColor: "bg-emerald-500/10", borderColor: "border-emerald-500/30" },
+  sagtension:        { label: "Sag-Tension",        icon: Cable,          color: "text-amber-500",   bgColor: "bg-amber-500/10",   borderColor: "border-amber-500/30" },
+  conductorsizing:   { label: "Conductor Sizing",   icon: Scale,          color: "text-teal-500",    bgColor: "bg-teal-500/10",    borderColor: "border-teal-500/30" },
+  ctsizing:          { label: "CT Sizing",          icon: Gauge,          color: "text-purple-500",  bgColor: "bg-purple-500/10",  borderColor: "border-purple-500/30" },
+  protection:        { label: "Protection",         icon: Shield,         color: "text-red-500",     bgColor: "bg-red-500/10",     borderColor: "border-red-500/30" },
+  loadflow:          { label: "Load Flow",          icon: Network,        color: "text-indigo-500",  bgColor: "bg-indigo-500/10",  borderColor: "border-indigo-500/30" },
+  losses:            { label: "Losses & ROI",       icon: DollarSign,     color: "text-green-500",   bgColor: "bg-green-500/10",   borderColor: "border-green-500/30" },
+  earthmat:          { label: "Earthmat Design",    icon: Compass,        color: "text-blue-400",    bgColor: "bg-blue-500/10",    borderColor: "border-blue-500/30" },
+  airclearances:     { label: "Air Clearances",     icon: Maximize2,      color: "text-purple-400",  bgColor: "bg-purple-500/10",  borderColor: "border-purple-500/30" },
+  lightning:         { label: "Lightning (DSLP)",   icon: CloudLightning, color: "text-cyan-400",    bgColor: "bg-cyan-500/10",    borderColor: "border-cyan-500/30" },
+  reactorclearances: { label: "Air-Core Reactors",  icon: Magnet,         color: "text-teal-400",    bgColor: "bg-teal-500/10",    borderColor: "border-teal-500/30" },
+  initial:           { label: "System",             icon: Settings,       color: "text-slate-500",   bgColor: "bg-slate-500/10",   borderColor: "border-slate-500/30" },
+  general:           { label: "General",            icon: Settings,       color: "text-muted-foreground", bgColor: "bg-accent/50", borderColor: "border-border" },
 };
 
 function classifyEntry(desc: string): ModuleKey {
   const d = desc.toLowerCase();
   if (d.includes("initial") || d.includes("cleared") || d.includes("project")) return "initial";
+  if (d.includes("earthmat"))                                 return "earthmat";
+  if (d.includes("air clearance"))                            return "airclearances";
+  if (d.includes("lightning") || d.includes("dslp") || d.includes("bil from air")) return "lightning";
+  if (d.includes("reactor"))                                  return "reactorclearances";
+  if (d.includes("conductor sizing"))                         return "conductorsizing";
   if (d.includes("fault"))                                    return "fault";
   if (d.includes("sc forces") || d.includes("clearance"))     return "scforces";
   if (d.includes("sag") || d.includes("tension"))             return "sagtension";
@@ -42,28 +67,31 @@ function classifyEntry(desc: string): ModuleKey {
   if (d.includes("protection") || d.includes("relay"))        return "protection";
   if (d.includes("load flow") || d.includes("bus") || d.includes("branch")) return "loadflow";
   if (d.includes("losses") || d.includes("roi"))              return "losses";
-  if (d.includes("link") || d.includes("feed"))               return "scforces"; // links go to SC
+  if (d.includes("link") || d.includes("feed"))               return "scforces";
   return "general";
 }
 
-function getModuleFromDesc(desc: string): string | null {
+function getModuleFromDesc(desc: string): ModuleId | null {
   const key = classifyEntry(desc);
   if (key === "initial" || key === "general") return null;
-  return key === "scforces" ? "scforces" : key;
+  return key;
 }
 
 function formatTime(ts: number): string {
+  if (!ts || ts <= 0) return "Session start";
   const d = new Date(ts);
   return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 function formatDate(ts: number): string {
+  if (!ts || ts <= 0) return "Today";
   const d = new Date(ts);
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function timeAgo(ts: number): string {
-  const diff = Date.now() - ts;
+function timeAgo(ts: number, referenceTs: number): string {
+  if (!ts || ts <= 0) return "Session start";
+  const diff = Math.max(0, referenceTs - ts);
   if (diff < 60_000) return `${Math.floor(diff / 1000)}s ago`;
   if (diff < 3600_000) return `${Math.floor(diff / 60_000)}m ago`;
   if (diff < 86400_000) return `${Math.floor(diff / 3600_000)}h ago`;
@@ -71,6 +99,7 @@ function timeAgo(ts: number): string {
 }
 
 function getTimeGroup(ts: number): string {
+  if (!ts || ts <= 0) return "Today";
   const now = new Date();
   const d = new Date(ts);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -92,7 +121,7 @@ interface HistoryModuleProps<T> {
   onRevertTo: (index: number) => void;
   onDeleteEntry?: (index: number) => void;
   onClearHistory?: () => void;
-  onNavigate?: (moduleId: any) => void;
+  onNavigate?: (moduleId: ModuleId) => void;
 }
 
 export function HistoryModule<T>({
@@ -114,8 +143,8 @@ export function HistoryModule<T>({
 
     const activeModules = Object.keys(moduleCounts).filter(k => k !== "initial" && k !== "general");
 
-    const oldestTs = history.length > 0 ? history[0].timestamp : Date.now();
-    const newestTs = history.length > 0 ? history[history.length - 1].timestamp : Date.now();
+    const oldestTs = history.length > 0 ? history[0].timestamp : 0;
+    const newestTs = history.length > 0 ? history[history.length - 1].timestamp : 0;
     const spanMinutes = Math.max(1, Math.round((newestTs - oldestTs) / 60_000));
 
     return {
@@ -125,6 +154,7 @@ export function HistoryModule<T>({
       activeModules: activeModules.length,
       moduleCounts,
       spanMinutes,
+      referenceTs: newestTs,
     };
   }, [history, currentIndex]);
 
@@ -416,7 +446,7 @@ export function HistoryModule<T>({
                           )}
                         </div>
                         <div className="text-[10px] text-muted-foreground/70 mt-0.5 font-mono">
-                          {formatTime(entry.timestamp)} · {timeAgo(entry.timestamp)}
+                          {formatTime(entry.timestamp)} · {timeAgo(entry.timestamp, stats.referenceTs || entry.timestamp)}
                         </div>
                       </div>
 

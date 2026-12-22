@@ -3,8 +3,8 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Search, ShieldAlert, Network, DollarSign, Shield, Cable, Activity,
-  Sparkles, FileText, History, Home, Play, FileDown, Zap, Command,
-  FilePlus, Save, FolderOpen, Gauge, Scale, Maximize2, CloudLightning, Magnet
+  Sparkles, FileText, History, Home, Play, FileDown,
+  FilePlus, Save, FolderOpen, Gauge, Scale, Maximize2, CloudLightning, Magnet, Compass
 } from "lucide-react";
 import type { ModuleId } from "@/components/v2/Sidebar";
 
@@ -35,12 +35,14 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onRunCalculation, 
   const commands: CommandItem[] = useMemo(() => [
     // Navigation
     { id: "home", label: "Home Dashboard", description: "Go to overview", icon: Home, category: "navigate", action: () => { onNavigate("home"); onClose(); } },
+    { id: "projects", label: "Projects & Cases", description: "Manage substation projects, studies & cases", icon: FolderOpen, category: "navigate", action: () => { onNavigate("projects"); onClose(); } },
     { id: "fault", label: "Fault Analysis", description: "IEC 60909 short-circuit currents", icon: ShieldAlert, category: "navigate", action: () => { onNavigate("fault"); onClose(); } },
     { id: "loadflow", label: "Load Flow", description: "Newton-Raphson meshed network", icon: Network, category: "navigate", action: () => { onNavigate("loadflow"); onClose(); } },
     { id: "losses", label: "Losses & ROI", description: "Technical loss analysis", icon: DollarSign, category: "navigate", action: () => { onNavigate("losses"); onClose(); } },
     { id: "contingency", label: "N-1 Contingency", description: "Single outage reliability", icon: Shield, category: "navigate", action: () => { onNavigate("contingency"); onClose(); } },
     { id: "protection", label: "Protection Coord.", description: "TCC curve coordination", icon: ShieldAlert, category: "navigate", action: () => { onNavigate("protection"); onClose(); } },
     { id: "ctsizing", label: "CT Sizing", description: "IS 2705 / IEC 61869", icon: Gauge, category: "navigate", action: () => { onNavigate("ctsizing"); onClose(); } },
+    { id: "earthmat", label: "Earthmat Design", description: "IEEE Std 80-2000 & CBIP 223 grounding resistance & Em/Es", icon: Compass, category: "navigate", action: () => { onNavigate("earthmat"); onClose(); } },
     { id: "airclearances", label: "Air Clearances & Insulation", description: "BS EN 50341-1 Table E.5, IEEE 1427 Annex B & CEA Schedule-2", icon: Maximize2, category: "navigate", action: () => { onNavigate("airclearances"); onClose(); } },
     { id: "lightning", label: "Lightning Protection (DSLP)", description: "IEEE 998 Rolling Sphere & IEC 62305-2 Building Risk", icon: CloudLightning, category: "navigate", action: () => { onNavigate("lightning"); onClose(); } },
     { id: "conductorsizing", label: "Conductor Sizing", description: "Continuous ampacity & SC withstand check", icon: Scale, category: "navigate", action: () => { onNavigate("conductorsizing"); onClose(); } },
@@ -52,11 +54,22 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onRunCalculation, 
     { id: "history", label: "History", description: "Revision tracking", icon: History, category: "navigate", action: () => { onNavigate("history"); onClose(); } },
     // Actions
     { id: "run", label: "Run Calculation", description: "Execute active module", icon: Play, category: "action", action: () => { onRunCalculation?.(); onClose(); } },
-    { id: "export", label: "Export Report", description: "Generate PDF report", icon: FileDown, category: "action", action: () => { onClose(); } },
+    { id: "export", label: "Export Report", description: "Open PDF report & export builder", icon: FileDown, category: "action", action: () => { onNavigate("report"); onClose(); } },
     { id: "duplicate-case", label: "Duplicate Case", description: "Copy current case to a new one", icon: FilePlus, category: "action", action: () => { onNewCase?.(); onClose(); } },
     { id: "save-workspace", label: "Save Workspace", description: "Download workspace as JSON file", icon: Save, category: "action", action: () => { onSaveCase?.(); onClose(); } },
-    { id: "load-workspace", label: "Load Workspace", description: "Open a saved JSON workspace file", icon: FolderOpen, category: "action", action: () => { fileInputRef.current?.click(); onClose(); } },
+    { id: "load-workspace", label: "Load Workspace", description: "Open a saved JSON workspace file", icon: FolderOpen, category: "action", action: () => { onClose(); } },
   ], [onNavigate, onClose, onRunCalculation, onNewCase, onSaveCase]);
+
+  const executeItem = (item: CommandItem) => {
+    setQuery("");
+    setSelectedIndex(0);
+    if (item.id === "load-workspace") {
+      fileInputRef.current?.click();
+      onClose();
+      return;
+    }
+    item.action();
+  };
 
   const filtered = useMemo(() => {
     if (!query.trim()) return commands;
@@ -70,32 +83,33 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onRunCalculation, 
 
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  // Reset on open
+  const handleClose = () => {
+    setQuery("");
+    setSelectedIndex(0);
+    onClose();
+  };
+
+  // Focus search box on open
   useEffect(() => {
-    if (isOpen) {
-      setQuery("");
-      setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
+    if (!isOpen) return;
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
   }, [isOpen]);
 
-  // Reset selection when filter changes
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [filtered.length]);
+  const activeIndex = Math.min(selectedIndex, Math.max(0, filtered.length - 1));
 
   // Keyboard nav
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setSelectedIndex(i => Math.min(i + 1, filtered.length - 1));
+      setSelectedIndex(Math.min(activeIndex + 1, filtered.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setSelectedIndex(i => Math.max(i - 1, 0));
-    } else if (e.key === "Enter" && filtered[selectedIndex]) {
-      filtered[selectedIndex].action();
+      setSelectedIndex(Math.max(activeIndex - 1, 0));
+    } else if (e.key === "Enter" && filtered[activeIndex]) {
+      executeItem(filtered[activeIndex]);
     } else if (e.key === "Escape") {
-      onClose();
+      handleClose();
     }
   };
 
@@ -105,7 +119,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onRunCalculation, 
   const actionItems = filtered.filter(c => c.category === "action");
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]" onClick={handleClose}>
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
 
@@ -121,7 +135,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onRunCalculation, 
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setSelectedIndex(0); }}
             onKeyDown={handleKeyDown}
             placeholder="Type a command or search..."
             className="flex-1 bg-transparent text-[14px] text-foreground placeholder:text-muted-foreground/80 focus:outline-none"
@@ -143,18 +157,18 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onRunCalculation, 
                 return (
                   <button
                     key={item.id}
-                    onClick={item.action}
+                    onClick={() => executeItem(item)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-all cursor-pointer ${
-                      idx === selectedIndex ? "bg-blue-500/10 text-foreground" : "text-muted-foreground hover:bg-accent/50"
+                      idx === activeIndex ? "bg-blue-500/10 text-foreground" : "text-muted-foreground hover:bg-accent/50"
                     }`}
                   >
-                    <item.icon className={`w-4 h-4 shrink-0 ${idx === selectedIndex ? "text-blue-400" : "text-muted-foreground/80"}`} />
+                    <item.icon className={`w-4 h-4 shrink-0 ${idx === activeIndex ? "text-blue-400" : "text-muted-foreground/80"}`} />
                     <div className="flex-1 min-w-0">
                       <div className="text-[13px] font-medium truncate">{item.label}</div>
                       <div className="text-[11px] text-muted-foreground/80 truncate">{item.description}</div>
                     </div>
-                    {idx === selectedIndex && (
+                    {idx === activeIndex && (
                       <span className="text-[10px] text-muted-foreground/80 font-mono">↵</span>
                     )}
                   </button>
@@ -171,13 +185,13 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onRunCalculation, 
                 return (
                   <button
                     key={item.id}
-                    onClick={item.action}
+                    onClick={() => executeItem(item)}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-all cursor-pointer ${
-                      idx === selectedIndex ? "bg-blue-500/10 text-foreground" : "text-muted-foreground hover:bg-accent/50"
+                      idx === activeIndex ? "bg-blue-500/10 text-foreground" : "text-muted-foreground hover:bg-accent/50"
                     }`}
                   >
-                    <item.icon className={`w-4 h-4 shrink-0 ${idx === selectedIndex ? "text-teal-400" : "text-muted-foreground/80"}`} />
+                    <item.icon className={`w-4 h-4 shrink-0 ${idx === activeIndex ? "text-teal-400" : "text-muted-foreground/80"}`} />
                     <div className="flex-1 min-w-0">
                       <div className="text-[13px] font-medium truncate">{item.label}</div>
                       <div className="text-[11px] text-muted-foreground/80 truncate">{item.description}</div>

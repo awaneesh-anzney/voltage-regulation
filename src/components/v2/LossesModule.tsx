@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import {
-  DollarSign, Settings2, ChevronDown, ChevronRight, Play, Plus, Trash2,
-  TrendingDown, TrendingUp, Zap, BarChart3, AlertTriangle, IndianRupee
+  DollarSign, Settings2, ChevronDown, ChevronRight, Plus, Trash2,
+  TrendingUp
 } from "lucide-react";
 import {
   calculateRegulation, findOptimalTap, runOptimizer, CONDUCTORS,
-  type SegmentInput, type CalculationOutput, type OptimalConfig
+  type SegmentInput
 } from "@/lib/gridCalculations";
 
 // ─── Smart Input ───
@@ -17,7 +17,6 @@ function InputField({ label, value, unit, onChange, step }: {
 }) {
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
-  if (!isFocused && localValue !== String(value)) setLocalValue(String(value));
 
   return (
     <div className="space-y-1">
@@ -164,6 +163,43 @@ export function LossesInspector({ inputs, onUpdate }: {
           </button>
         </Section>
 
+        <Section title="STATCOM Compensation" accent="green" defaultOpen={inputs.statcomEnabled}>
+          <div className="flex items-center justify-between py-1">
+            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Enable STATCOM</label>
+            <input
+              type="checkbox"
+              checked={inputs.statcomEnabled}
+              onChange={(e) => onUpdate({ statcomEnabled: e.target.checked })}
+              className="w-4 h-4 rounded border-border text-blue-600 focus:ring-blue-500 bg-card cursor-pointer"
+            />
+          </div>
+          {inputs.statcomEnabled && (
+            <div className="space-y-3 pt-1">
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Placement Segment</label>
+                <select
+                  value={inputs.statcomBus}
+                  onChange={(e) => onUpdate({ statcomBus: e.target.value })}
+                  className="w-full bg-card border border-border rounded-lg px-3 py-2 text-[13px] text-foreground cursor-pointer"
+                >
+                  {inputs.segments.map((seg, idx) => (
+                    <option key={idx} value={String(idx)}>
+                      After {seg.label} (Seg {idx + 1})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <InputField
+                label="Reactive Rating"
+                value={inputs.statcomMvar}
+                unit="MVAr"
+                onChange={(v) => onUpdate({ statcomMvar: v })}
+                step={2.5}
+              />
+            </div>
+          )}
+        </Section>
+
         <Section title="ROI Parameters" accent="green" defaultOpen={false}>
           <InputField label="Energy Rate" value={inputs.energyRate_Rs_kWh} unit="₹/kWh" onChange={(v) => onUpdate({ energyRate_Rs_kWh: v })} step={0.5} />
           <InputField label="Operating Hours" value={inputs.operatingHours_yr} unit="hrs/yr" onChange={(v) => onUpdate({ operatingHours_yr: v })} />
@@ -174,7 +210,10 @@ export function LossesInspector({ inputs, onUpdate }: {
 }
 
 // ─── Canvas ───
-export function LossesCanvas({ inputs }: { inputs: LossesInputs }) {
+export function LossesCanvas({ inputs, onApplyConfig }: {
+  inputs: LossesInputs;
+  onApplyConfig?: (partial: Partial<LossesInputs>) => void;
+}) {
   const cond = CONDUCTORS[inputs.conductor];
   const R = cond?.r ?? 0.161;
   const X = cond?.x ?? 0.360;
@@ -281,11 +320,30 @@ export function LossesCanvas({ inputs }: { inputs: LossesInputs }) {
 
       {/* Optimizer Recommendation */}
       <div className="bg-gradient-to-r from-emerald-500/[0.06] to-teal-500/[0.06] border border-emerald-500/20 rounded-2xl p-5">
-        <h3 className="text-[13px] font-bold text-foreground flex items-center gap-2 mb-3">
-          <TrendingUp className="w-4 h-4 text-emerald-400" />
-          Optimizer Recommendation
-        </h3>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-[13px] font-bold text-foreground flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-emerald-400" />
+            Optimizer Recommendation
+          </h3>
+          {onApplyConfig && (
+            <button
+              type="button"
+              onClick={() =>
+                onApplyConfig({
+                  conductor: optConfig.conductor,
+                  oltcPct: optConfig.tap,
+                  statcomEnabled: optConfig.statcomMvar > 0,
+                  statcomBus: String(optConfig.statcomBus),
+                  statcomMvar: optConfig.statcomMvar,
+                })
+              }
+              className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
+            >
+              Apply Recommended Config
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <div>
             <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">Best Conductor</div>
             <div className="text-[14px] font-semibold text-foreground mt-0.5">{CONDUCTORS[optConfig.conductor]?.name || optConfig.conductor}</div>
@@ -293,6 +351,14 @@ export function LossesCanvas({ inputs }: { inputs: LossesInputs }) {
           <div>
             <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">OLTC Tap</div>
             <div className="text-[14px] font-semibold text-purple-400 mt-0.5">{optConfig.tap > 0 ? '+' : ''}{optConfig.tap}%</div>
+          </div>
+          <div>
+            <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">STATCOM Sizing</div>
+            <div className="text-[14px] font-semibold text-teal-400 mt-0.5">
+              {optConfig.statcomMvar > 0
+                ? `${optConfig.statcomMvar} MVAr @ ${inputs.segments[optConfig.statcomBus]?.label || `Seg ${optConfig.statcomBus + 1}`}`
+                : "Not required"}
+            </div>
           </div>
           <div>
             <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">Achievable Regulation</div>

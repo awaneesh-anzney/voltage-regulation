@@ -1,21 +1,34 @@
 import { useState, useEffect, useCallback } from "react";
-import { Workspace, Project, Study, Case, createDefaultWorkspace, getInitialProjectState } from "./workspaceTypes";
+import { Workspace, Project, Study, Case, ProjectState, createDefaultWorkspace, getInitialProjectState } from "./workspaceTypes";
+
+interface LegacyProject {
+  id: string;
+  name: string;
+  description?: string;
+  cases?: Case[];
+  activeCaseId?: string;
+  studies?: Study[];
+}
 
 export function useWorkspaceState(storageKey: string = "gridintel-v2-workspace-state") {
   const [isInitialized, setIsInitialized] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>(createDefaultWorkspace());
 
-  // Load from localStorage on mount
+  // Load from localStorage on mount (microtask avoids synchronous setState inside effect)
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (typeof window === "undefined") return;
+    queueMicrotask(() => {
       try {
         const stored = localStorage.getItem(storageKey);
         if (stored) {
-          let parsed = JSON.parse(stored);
+          const parsed = JSON.parse(stored) as {
+            projects?: LegacyProject[];
+            activeProjectId?: string;
+          };
           if (parsed && parsed.projects && parsed.activeProjectId) {
             // Migration: v1 -> v2 (Project->Case to Project->Study->Case)
             if (parsed.projects.length > 0 && !parsed.projects[0].studies) {
-              parsed.projects = parsed.projects.map((p: any) => {
+              parsed.projects = parsed.projects.map((p) => {
                 const legacyCases = p.cases || [];
                 const defaultStudyId = `study-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
                 return {
@@ -33,14 +46,14 @@ export function useWorkspaceState(storageKey: string = "gridintel-v2-workspace-s
                 };
               });
             }
-            setWorkspace(parsed);
+            setWorkspace(parsed as Workspace);
           }
         }
       } catch (e) {
         console.error("Failed to parse workspace state from localStorage", e);
       }
-    }
-    setIsInitialized(true);
+      setIsInitialized(true);
+    });
   }, [storageKey]);
 
   // Save to localStorage whenever workspace changes
@@ -64,7 +77,7 @@ export function useWorkspaceState(storageKey: string = "gridintel-v2-workspace-s
   }, []);
 
   // Update the active case's state
-  const updateActiveCaseState = useCallback((newState: any) => {
+  const updateActiveCaseState = useCallback((newState: ProjectState) => {
     setWorkspace(prev => {
       const pIdx = prev.projects.findIndex(p => p.id === prev.activeProjectId);
       if (pIdx === -1) return prev;

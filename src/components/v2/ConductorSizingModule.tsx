@@ -3,67 +3,20 @@
 import { useState, useMemo } from "react";
 import {
   Zap, Settings2, AlertTriangle, CheckCircle2,
-  Info, Sparkles, ChevronDown, ChevronRight, RotateCcw,
-  Thermometer, Wind, Sun, ShieldCheck, Flame, Scale, Activity,
-  Layers, AlertCircle, FileText, Check, ArrowRight
+  Info, ChevronDown, ChevronRight, RotateCcw,
+  Thermometer, Wind, Sun, ShieldCheck, Flame, Scale,
+  Layers, AlertCircle, ArrowRight
 } from "lucide-react";
-import { ConductorSizingEngine, MATERIAL_PROPERTIES, MaterialProperty } from "@/lib/conductorSizingEngine";
-import { CONDUCTOR_LIBRARY, ConductorSpec } from "@/lib/conductorLibrary";
-import { BUSBAR_TUBE_LIBRARY, BusBarSpec, findBusBar } from "@/lib/busBarLibrary";
-
-export interface ConductorSizingState {
-  formType: 'stranded' | 'tube'; // 'stranded' for overhead flexible conductor, 'tube' for rigid tubular busbar
-  conductorName: string;
-  conductorType: 'AAAC' | 'ACSR' | 'AAC' | 'HTLS' | 'AL_TUBE' | 'COPPER';
-  crossSectionArea: number; // mm^2
-  diameter: number; // m
-  acResistanceAt20C: number; // Ohm/m
-  
-  // System Requirements
-  voltageLevel_kV: number;
-  requiredContinuousCurrent: number; // A
-  requiredFaultCurrent: number; // A
-  faultDuration: number; // s
-  nSubConductors: number;
-  
-  // Environmental & Operating Conditions
-  ambientTemp: number; // °C
-  maxOperatingTemp: number; // °C
-  windSpeed: number; // m/s
-  solarRadiation: number; // W/m^2
-  absorptivity: number;
-  emissivity: number;
-  lambdaEvaluation: 'ambient' | 'film';
-  
-  // SC withstanding limits
-  initialTemp: number; // °C
-  maxSCTemp: number; // °C
-}
-
-export function getDefaultConductorSizingState(): ConductorSizingState {
-  return {
-    formType: 'stranded',
-    conductorName: 'Greeley',
-    conductorType: 'AAAC',
-    crossSectionArea: 470,
-    diameter: 0.02814,
-    acResistanceAt20C: 0.0000713,
-    voltageLevel_kV: 220,
-    requiredContinuousCurrent: 1800,
-    requiredFaultCurrent: 50000,
-    faultDuration: 3,
-    nSubConductors: 2,
-    ambientTemp: 30,
-    maxOperatingTemp: 80,
-    windSpeed: 0.6,
-    solarRadiation: 1000,
-    absorptivity: 0.5,
-    emissivity: 0.6,
-    lambdaEvaluation: 'ambient',
-    initialTemp: 80,
-    maxSCTemp: 200, // IEC 60865-1 Table 1 Standard Limit for Aluminium Alloy
-  };
-}
+import {
+  ConductorSizingEngine,
+  MATERIAL_PROPERTIES,
+  type ConductorSizingState,
+  getDefaultConductorSizingState,
+} from "@/lib/conductorSizingEngine";
+export type { ConductorSizingState };
+export { getDefaultConductorSizingState };
+import { CONDUCTOR_LIBRARY } from "@/lib/conductorLibrary";
+import { BUSBAR_TUBE_LIBRARY } from "@/lib/busBarLibrary";
 
 export function getStandardMaxSCTemp(type: 'AAAC' | 'ACSR' | 'AAC' | 'HTLS' | 'AL_TUBE' | 'COPPER'): number {
   // IEC 60865-1 Table 1 & Client guidelines:
@@ -170,10 +123,6 @@ export function ConductorSizingInspector({
   inputs: ConductorSizingState;
   onUpdateInputs: (updated: ConductorSizingState) => void;
 }) {
-  const selectedConductor = useMemo(() => {
-    return CONDUCTOR_LIBRARY.find(c => c.name.toLowerCase() === inputs.conductorName.toLowerCase()) || CONDUCTOR_LIBRARY[0];
-  }, [inputs.conductorName]);
-
   const selectedBusBar = useMemo(() => {
     return BUSBAR_TUBE_LIBRARY.find(b => b.name.toLowerCase() === inputs.conductorName.toLowerCase()) || BUSBAR_TUBE_LIBRARY[0];
   }, [inputs.conductorName]);

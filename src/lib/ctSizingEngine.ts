@@ -24,7 +24,14 @@ export interface CTSizingResults {
 }
 
 export function calculateCTSizing(inputs: CTSizingInputs): CTSizingResults {
-  const { faultCurrentA, xrRatio, ctPrimaryA, ctSecondaryA, ctResistanceOhm, leadLengthM, leadCrossSectionSqmm, relayBurdenVa } = inputs;
+  const faultCurrentA = Math.max(Number.isFinite(inputs.faultCurrentA) ? inputs.faultCurrentA : 0, 0);
+  const xrRatio = Math.max(Number.isFinite(inputs.xrRatio) ? inputs.xrRatio : 0, 0);
+  const ctPrimaryA = Math.max(Number.isFinite(inputs.ctPrimaryA) ? inputs.ctPrimaryA : 1, 1);
+  const ctSecondaryA = Math.max(Number.isFinite(inputs.ctSecondaryA) ? inputs.ctSecondaryA : 1, 0.1);
+  const ctResistanceOhm = Math.max(Number.isFinite(inputs.ctResistanceOhm) ? inputs.ctResistanceOhm : 0, 0);
+  const leadLengthM = Math.max(Number.isFinite(inputs.leadLengthM) ? inputs.leadLengthM : 0, 0);
+  const leadCrossSectionSqmm = Math.max(Number.isFinite(inputs.leadCrossSectionSqmm) ? inputs.leadCrossSectionSqmm : 0.1, 0.05);
+  const relayBurdenVa = Math.max(Number.isFinite(inputs.relayBurdenVa) ? inputs.relayBurdenVa : 0, 0);
 
   const ctRatio = ctPrimaryA / ctSecondaryA;
   const secondaryFaultCurrentA = faultCurrentA / ctRatio;

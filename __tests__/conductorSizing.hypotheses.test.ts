@@ -111,7 +111,7 @@ describe('C. Radiation / Reynolds — requires `kelvinOffset` engine param', () 
       acResistanceAtOperatingTemp: PRINTED.Rt,
       lambdaAir: 0.02585,
       kelvinOffset,
-    } as any);
+    });
 
   it('[HYPOTHESIS] T(K) = θ + 273 reproduces BOTH P_rad = 21.349 and Re = 922.83 (two independent numbers)', () => {
     const r = phys(273);

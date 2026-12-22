@@ -9,6 +9,8 @@ import { ProtectionInputs, getDefaultProtectionInputs } from "@/lib/protectionEn
 import { AirClearancesUnifiedInput, getDefaultAirClearancesInput } from "@/lib/airClearancesEngine";
 import { LightningUnifiedInput, getDefaultLightningInput } from "@/lib/lightningProtectionEngine";
 import { ReactorClearanceInput, getDefaultReactorInput } from "@/lib/reactorClearanceEngine";
+import { type EarthmatInput, getEarthmatPreset } from "@/lib/earthmatEngine";
+import { type ConductorSizingState, getDefaultConductorSizingState } from "@/lib/conductorSizingEngine";
 
 export interface ProjectState {
   projectName: string;
@@ -23,9 +25,11 @@ export interface ProjectState {
   lossesInputs: LossesInputs;
   ctInputs: CTSizingInputs;
   protectionInputs: ProtectionInputs;
+  earthmatInputs?: EarthmatInput;
   airClearancesInputs?: AirClearancesUnifiedInput;
   lightningInputs?: LightningUnifiedInput;
   reactorInputs?: ReactorClearanceInput;
+  conductorSizingInputs?: ConductorSizingState;
   hasLinkedFault: boolean;
   hasLinkedSag: boolean;
   faultLinkedValues: { ik3: number; xr: number } | null;
@@ -89,9 +93,11 @@ export function getInitialProjectState(projectName: string = "Riyadh North 220kV
     lossesInputs: getDefaultLossesInputs(),
     ctInputs: getDefaultCTSizingInputs(),
     protectionInputs: getDefaultProtectionInputs(),
+    earthmatInputs: getEarthmatPreset("33kv_substation", "physics"),
     airClearancesInputs: getDefaultAirClearancesInput("220kv"),
     lightningInputs: getDefaultLightningInput("400kv_gilgel"),
     reactorInputs: getDefaultReactorInput("400kv_shunt"),
+    conductorSizingInputs: getDefaultConductorSizingState(),
     hasLinkedFault: false,
     hasLinkedSag: false,
     faultLinkedValues: null,

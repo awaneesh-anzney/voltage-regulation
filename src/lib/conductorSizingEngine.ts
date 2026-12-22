@@ -1,5 +1,53 @@
 import type { VerificationTag } from "./types/verification";
 
+export interface ConductorSizingState {
+  formType: 'stranded' | 'tube';
+  conductorName: string;
+  conductorType: 'AAAC' | 'ACSR' | 'AAC' | 'HTLS' | 'AL_TUBE' | 'COPPER';
+  crossSectionArea: number;
+  diameter: number;
+  acResistanceAt20C: number;
+  voltageLevel_kV: number;
+  requiredContinuousCurrent: number;
+  requiredFaultCurrent: number;
+  faultDuration: number;
+  nSubConductors: number;
+  ambientTemp: number;
+  maxOperatingTemp: number;
+  windSpeed: number;
+  solarRadiation: number;
+  absorptivity: number;
+  emissivity: number;
+  lambdaEvaluation: 'ambient' | 'film';
+  initialTemp: number;
+  maxSCTemp: number;
+}
+
+export function getDefaultConductorSizingState(): ConductorSizingState {
+  return {
+    formType: 'stranded',
+    conductorName: 'Greeley',
+    conductorType: 'AAAC',
+    crossSectionArea: 470,
+    diameter: 0.02814,
+    acResistanceAt20C: 0.0000713,
+    voltageLevel_kV: 220,
+    requiredContinuousCurrent: 1800,
+    requiredFaultCurrent: 50000,
+    faultDuration: 3,
+    nSubConductors: 2,
+    ambientTemp: 30,
+    maxOperatingTemp: 80,
+    windSpeed: 0.6,
+    solarRadiation: 1000,
+    absorptivity: 0.5,
+    emissivity: 0.6,
+    lambdaEvaluation: 'ambient',
+    initialTemp: 80,
+    maxSCTemp: 200,
+  };
+}
+
 export interface AmpacityParams {
   /**
    * Resistance at operating temperature (R_T in Ohm/m).

@@ -298,3 +298,17 @@ html:not(.dark) .text-cyan-300 { color: oklch(0.35 0.15 200) !important; }
   scrollbar-width: auto;
   -ms-overflow-style: auto;
 }
+
+@media print {
+  #report-print-area {
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --card: #ffffff;
+    --card-foreground: #0f172a;
+    --muted: #f1f5f9;
+    --muted-foreground: #475569;
+    --border: #cbd5e1;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}

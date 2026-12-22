@@ -32,6 +32,9 @@ const CURVE_CONSTANTS = {
 };
 
 export function calculateTripTime(curveType: IEC_CURVE_TYPE, tms: number, psm: number, currentA: number): number {
+  if (!Number.isFinite(psm) || !Number.isFinite(currentA) || !Number.isFinite(tms) || psm <= 0 || currentA <= 0 || tms < 0) {
+    return Infinity;
+  }
   const { k, a } = CURVE_CONSTANTS[curveType];
   const I_Is = currentA / psm;
   
@@ -42,30 +45,38 @@ export function calculateTripTime(curveType: IEC_CURVE_TYPE, tms: number, psm: n
 }
 
 export function generateCurvePoints(curveType: IEC_CURVE_TYPE, tms: number, psm: number, maxCurrentA: number): { currentA: number; timeS: number }[] {
-  const points = [];
+  const points: { currentA: number; timeS: number }[] = [];
+  const safePsm = Math.max(Number.isFinite(psm) ? psm : 1, 1);
   // Generate points from 1.1x PSM to maxCurrentA
-  const startCurrent = psm * 1.1;
-  const step = (maxCurrentA - startCurrent) / 50;
+  const startCurrent = safePsm * 1.1;
+  const safeMax = Math.max(Number.isFinite(maxCurrentA) ? maxCurrentA : startCurrent * 10, startCurrent * 1.5);
+  const step = (safeMax - startCurrent) / 50;
   
   for (let i = 0; i <= 50; i++) {
     const I = startCurrent + i * step;
-    const t = calculateTripTime(curveType, tms, psm, I);
+    const t = calculateTripTime(curveType, tms, safePsm, I);
     points.push({ currentA: I, timeS: t });
   }
   return points;
 }
 
 export function calculateProtection(inputs: ProtectionInputs): ProtectionResults {
-  const upTrip = calculateTripTime(inputs.upstreamRelay.curveType, inputs.upstreamRelay.tms, inputs.upstreamRelay.psm, inputs.faultCurrentA);
-  const downTrip = calculateTripTime(inputs.downstreamRelay.curveType, inputs.downstreamRelay.tms, inputs.downstreamRelay.psm, inputs.faultCurrentA);
+  const faultCurrentA = Math.max(Number.isFinite(inputs.faultCurrentA) ? inputs.faultCurrentA : 0, 0);
+  const upTrip = calculateTripTime(inputs.upstreamRelay.curveType, inputs.upstreamRelay.tms, inputs.upstreamRelay.psm, faultCurrentA);
+  const downTrip = calculateTripTime(inputs.downstreamRelay.curveType, inputs.downstreamRelay.tms, inputs.downstreamRelay.psm, faultCurrentA);
   
-  const margin = upTrip - downTrip;
+  let margin: number;
+  if (upTrip === Infinity && downTrip === Infinity) {
+    margin = 0;
+  } else {
+    margin = upTrip - downTrip;
+  }
   
-  // Typical required discrimination margin is 0.2s to 0.4s
-  const isCoordinated = margin >= 0.2 && margin <= 0.6;
+  // Typical required discrimination margin is 0.2s to 0.6s (both relays must actually trip)
+  const isCoordinated = Number.isFinite(margin) && margin >= 0.2 && margin <= 0.6;
   
   // Max current for plotting, typically up to the fault current or a bit beyond
-  const plotMax = Math.max(inputs.faultCurrentA * 1.5, inputs.upstreamRelay.psm * 20);
+  const plotMax = Math.max(faultCurrentA * 1.5, Math.max(inputs.upstreamRelay.psm, 1) * 20);
 
   return {
     upstream: {

@@ -3,8 +3,7 @@
 import { useState, useMemo } from "react";
 import { ShieldAlert, Settings2, Link2, AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { calculateCTSizing } from "@/lib/ctSizingEngine";
-import type { CTSizingInputs, CTSizingResults } from "@/lib/ctSizingEngine";
-import { TrustIndicator } from "@/components/v2/TrustWidgets";
+import type { CTSizingInputs } from "@/lib/ctSizingEngine";
 
 // ─── Shared Components ───
 function InputField({ label, value, unit, onChange, linked, linkSource, step = 1 }: {
@@ -13,10 +12,6 @@ function InputField({ label, value, unit, onChange, linked, linkSource, step = 1
 }) {
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
-
-  if (!isFocused && localValue !== String(value)) {
-    setLocalValue(String(value));
-  }
 
   return (
     <div className="space-y-1">
@@ -168,7 +163,7 @@ export function CTSizingCanvas({ inputs }: { inputs: CTSizingInputs }) {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KPI label="Req. Knee Point Voltage" value={results.requiredVkpV.toFixed(1)} unit="V" sublabel="Vkp ≥ K × Is × (Rct + Rl + Rb)" />
-        <KPI label="Est. Actual Knee Point" value={results.estimatedActualVkpV.toFixed(1)} unit="V" status={results.isAdequate ? 'pass' : 'fail'} sublabel="Based on standard core sizing" />
+        <KPI label="Est. Actual Knee Point" value={results.estimatedActualVkpV.toFixed(1)} unit="V" status={results.isAdequate ? 'pass' : 'fail'} sublabel="Heuristic baseline — verify CT datasheet" />
         <KPI label="Total Burden" value={results.totalBurdenOhm.toFixed(3)} unit="Ω" sublabel="CT + Lead + Relay" />
         <KPI label="Dimensioning Factor" value={results.dimensioningFactorK.toFixed(2)} unit="K" sublabel={`1 + X/R (${inputs.xrRatio})`} />
       </div>

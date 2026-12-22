@@ -1,28 +1,32 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileText, FileSpreadsheet, FileJson, Activity, ShieldAlert, Cable, Database, Maximize2, CloudLightning, Magnet } from "lucide-react";
+import { Download, FileText, FileJson, Activity, ShieldAlert, Cable, Database, Maximize2, CloudLightning, Magnet, Compass } from "lucide-react";
+import type { ProjectState } from "@/lib/workspaceTypes";
 import type { SCInputs, SCResults } from "@/lib/scForcesEngine";
 import type { FaultInput, FaultResults } from "@/lib/faultSolver";
 import type { SagTensionInputs, SagTensionResults } from "@/lib/sagTensionEngine";
 import type { AirClearancesUnifiedResult } from "@/lib/airClearancesEngine";
 import type { LightningUnifiedResult } from "@/lib/lightningProtectionEngine";
 import type { ReactorClearanceResult } from "@/lib/reactorClearanceEngine";
+import type { EarthmatResult } from "@/lib/earthmatEngine";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 
 interface ReportModuleProps {
-  project: any;
+  project: ProjectState;
   scResults: SCResults | null;
   faultResults: FaultResults | null;
   sagResults: SagTensionResults | null;
   airClearancesResults?: AirClearancesUnifiedResult | null;
   lightningResults?: LightningUnifiedResult | null;
   reactorResults?: ReactorClearanceResult | null;
+  earthmatResults?: EarthmatResult | null;
+  initialReport?: "dashboard" | "scforces" | "fault" | "sagtension" | "airclearances" | "lightning" | "reactorclearances" | "earthmat";
 }
 
-export function ReportModule({ project, scResults, faultResults, sagResults, airClearancesResults, lightningResults, reactorResults }: ReportModuleProps) {
-  const [activeReport, setActiveReport] = useState<"dashboard" | "scforces" | "fault" | "sagtension" | "airclearances" | "lightning" | "reactorclearances">("dashboard");
+export function ReportModule({ project, scResults, faultResults, sagResults, airClearancesResults, lightningResults, reactorResults, earthmatResults, initialReport = "dashboard" }: ReportModuleProps) {
+  const [activeReport, setActiveReport] = useState<"dashboard" | "scforces" | "fault" | "sagtension" | "airclearances" | "lightning" | "reactorclearances" | "earthmat">(initialReport);
 
   const handleExportJSON = () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(project, null, 2));
@@ -100,6 +104,17 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
     }
   };
 
+  const handlePrintEarthmat = () => {
+    if (earthmatResults) {
+      setActiveReport("earthmat");
+      setTimeout(() => {
+        window.print();
+      }, 500);
+    } else {
+      alert("No Earthmat Design results available to print.");
+    }
+  };
+
   if (activeReport === "scforces" && scResults) {
     return <SCForcesReportTemplate inputs={project.scInputs} results={scResults} onBack={() => setActiveReport("dashboard")} />;
   }
@@ -117,6 +132,9 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
   }
   if (activeReport === "reactorclearances" && reactorResults) {
     return <ReactorReportTemplate results={reactorResults} onBack={() => setActiveReport("dashboard")} />;
+  }
+  if (activeReport === "earthmat" && earthmatResults) {
+    return <EarthmatReportTemplate results={earthmatResults} onBack={() => setActiveReport("dashboard")} />;
   }
 
   return (
@@ -306,6 +324,32 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
           >
             <FileText className="w-4 h-4" />
             {reactorResults ? "Generate & Print PDF" : "Missing Calculations"}
+          </button>
+        </div>
+
+        {/* Earthmat Design Report */}
+        <div className="bg-card border border-border rounded-2xl p-5 flex flex-col">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-blue-500/10 border border-blue-500/30 flex items-center justify-center shrink-0">
+                <Compass className="w-5 h-5 text-blue-500" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Earthmat &amp; Grounding</h3>
+                <p className="text-[11px] text-muted-foreground">A4 PDF Report</p>
+              </div>
+            </div>
+          </div>
+          <p className="text-[12px] text-muted-foreground/80 flex-1 mb-6">
+            IEEE Std 80-2000 Switchyard Grounding: Fault Transfer, Conductor Sizing, Sverak Rg, GPR, 50/70 kg Step &amp; Touch Limits.
+          </p>
+          <button
+            onClick={handlePrintEarthmat}
+            disabled={!earthmatResults}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-[13px] hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <FileText className="w-4 h-4" />
+            {earthmatResults ? "Generate & Print PDF" : "Missing Calculations"}
           </button>
         </div>
       </div>
@@ -568,8 +612,8 @@ function SCForcesReportTemplate({ inputs, results, onBack }: { inputs: SCInputs,
               <tr><th>Parameter</th><th>Value</th><th>Unit</th></tr>
             </thead>
             <tbody>
-              <tr><td>Young's Modulus (E<sub>kg</sub>)</td><td>{(inputs.E / 9.807 * 10).toFixed(0)}</td><td>kg/cm²</td></tr>
-              <tr><td>Young's Modulus (E)</td><td>{inputs.E}</td><td>N/mm²</td></tr>
+              <tr><td>Young&apos;s Modulus (E<sub>kg</sub>)</td><td>{(inputs.E / 9.807 * 10).toFixed(0)}</td><td>kg/cm²</td></tr>
+              <tr><td>Young&apos;s Modulus (E)</td><td>{inputs.E}</td><td>N/mm²</td></tr>
               <tr><td>Lowest Value of σ</td><td>{inputs.sigma_fin}</td><td>N/m²</td></tr>
               <tr><td>Spring Constant (S)</td><td>{inputs.S}</td><td>N/mm</td></tr>
             </tbody>
@@ -617,8 +661,8 @@ function SCForcesReportTemplate({ inputs, results, onBack }: { inputs: SCInputs,
 
               <div className="calc-block">
                 <p className="calc-title">Conductor mass per unit length:</p>
-                <p className="calc-eq">m'c = m<sub>c</sub> + (ns × m<sub>s</sub>)/(n<sub>c</sub> × lc) + m<sub>d</sub>/(n<sub>c</sub> × lc)</p>
-                <p className="calc-eq">m'c = {mpc.toFixed(3)} kg/m</p>
+                <p className="calc-eq">m&prime;c = m<sub>c</sub> + (ns × m<sub>s</sub>)/(n<sub>c</sub> × lc) + m<sub>d</sub>/(n<sub>c</sub> × lc)</p>
+                <p className="calc-eq">m&prime;c = {mpc.toFixed(3)} kg/m</p>
               </div>
 
               <div className="calc-block">
@@ -633,12 +677,12 @@ function SCForcesReportTemplate({ inputs, results, onBack }: { inputs: SCInputs,
 
               <div className="calc-block">
                 <p className="calc-title">EM force per unit length:</p>
-                <p className="calc-eq">F' = (μ₀/2π) × 0.75 × (I²/a<sub>ph</sub>) × (lc/l) = {Fprime.toFixed(3)} N/m ( Eq. 19a )</p>
+                <p className="calc-eq">F&prime; = (μ₀/2π) × 0.75 × (I²/a<sub>ph</sub>) × (lc/l) = {Fprime.toFixed(3)} N/m ( Eq. 19a )</p>
               </div>
 
               <div className="calc-block">
                 <p className="calc-title">Load parameter r:</p>
-                <p className="calc-eq">r = F'/(n<sub>c</sub> × m'c × g) = {r.toFixed(3)}</p>
+                <p className="calc-eq">r = F&prime;/(n<sub>c</sub> × m&prime;c × g) = {r.toFixed(3)}</p>
               </div>
 
               <div className="calc-block">
@@ -648,7 +692,7 @@ function SCForcesReportTemplate({ inputs, results, onBack }: { inputs: SCInputs,
 
               <div className="calc-block">
                 <p className="calc-title">Equivalent static conductor sag:</p>
-                <p className="calc-eq">fes = (n<sub>c</sub> × m'c × g × l²)/(8 × F<sub>st</sub>) = {fes.toFixed(3)} m ( Eq. 22 )</p>
+                <p className="calc-eq">fes = (n<sub>c</sub> × m&prime;c × g × l²)/(8 × F<sub>st</sub>) = {fes.toFixed(3)} m ( Eq. 22 )</p>
               </div>
             </div>
 
@@ -919,7 +963,7 @@ function FaultReportTemplate({ inputs, results, onBack }: { inputs: FaultInput, 
                 {inputs.motorContribution?.includeMotor && (
                   <>
                     <tr><td>Motor Contribution</td><td className="font-mono">{inputs.motorContribution.totalMotorMva.toFixed(2)} MVA</td></tr>
-                    <tr><td>Motor Xd'' / X/R</td><td className="font-mono">{inputs.motorContribution.motorXdPercent.toFixed(1)}% / {inputs.motorContribution.motorXRRatio.toFixed(1)}</td></tr>
+                    <tr><td>Motor Xd&Prime; / X/R</td><td className="font-mono">{inputs.motorContribution.motorXdPercent.toFixed(1)}% / {inputs.motorContribution.motorXRRatio.toFixed(1)}</td></tr>
                   </>
                 )}
               </tbody>
@@ -953,7 +997,7 @@ function FaultReportTemplate({ inputs, results, onBack }: { inputs: FaultInput, 
             <thead>
               <tr>
                 <th className="text-left">Fault Type</th>
-                <th className="text-center">Initial (I_k'')</th>
+                <th className="text-center">Initial (I_k&Prime;)</th>
                 <th className="text-center">Peak (i_p)</th>
                 <th className="text-center">Breaking (I_b)</th>
                 <th className="text-center">Thermal (I_th)</th>
@@ -1515,6 +1559,112 @@ function ReactorReportTemplate({
                 <tr><td>Skin Depth δ / Specific Eddy Loss p</td><td className="font-mono">{eddyLoss.skinDepth_mm.toFixed(2)} mm / {eddyLoss.specificEddyLoss_W_m.toFixed(1)} W/m</td></tr>
                 <tr><td>Closed-Loop Induced Current / 2f Vibration</td><td className="font-mono">{loopCurrent.effectiveCurrentForSelectedRouting_A_rms.toFixed(1)} A rms / {loopCurrent.mechanicalVibrationFreq_Hz} Hz</td></tr>
                 <tr><td>Terminal Limit / Heat-Sink Ampacity / Support &amp; Rebar</td><td className="font-mono">{connection.terminalMaxTemp_C}°C max · Heat-Sink: {connection.isAmpacityHeatSinkOk ? "PASS" : "FAIL"} · Grounding Checklist: {grounding.overallChecklistPass ? "PASS" : "ACTION REQUIRED"}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Earthmat Design PDF Print Template ───
+function EarthmatReportTemplate({
+  results,
+  onBack,
+}: {
+  results: EarthmatResult;
+  onBack: () => void;
+}) {
+  const { inputs, step2, step3, step4, step5, step6, step7, step8, rodComparison, verdict } = results;
+  return (
+    <div className="w-full h-full relative">
+      <div className="absolute top-4 right-4 flex items-center gap-3 print:hidden z-10">
+        <button onClick={onBack} className="px-4 py-2 rounded-lg bg-card border border-border text-[12px] font-bold text-foreground hover:bg-accent transition-colors">
+          Back to Dashboard
+        </button>
+        <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-blue-600 text-[12px] font-bold text-white hover:bg-blue-700 transition-colors">
+          Print PDF Again
+        </button>
+      </div>
+
+      <style dangerouslySetInnerHTML={{__html: `
+        @media print {
+          body * { visibility: hidden; }
+          #report-print-area, #report-print-area * { visibility: visible; }
+          #report-print-area { position: relative !important; left: 0; top: 0; width: 100%; background: white !important; color: black !important; }
+          html, body, main, section, div { height: auto !important; min-height: auto !important; max-height: none !important; overflow: visible !important; }
+          @page { size: A4 landscape; margin: 12mm 15mm; }
+          .pdf-table, .calc-block { break-inside: avoid; page-break-inside: avoid; }
+          .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+          .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 4px 6px; text-align: left; font-size: 11px; }
+          .pdf-table th { background: #f0f0f0; font-weight: bold; }
+        }
+      `}} />
+
+      <div id="report-print-area" className="w-full bg-white text-black min-h-screen font-sans text-[13px] leading-tight print:block p-6">
+        <div className="flex justify-between items-end border-b-2 border-black pb-2 mb-6">
+          <div>
+            <h1 className="text-2xl font-black uppercase tracking-tight m-0 p-0 leading-none">
+              Substation Earthmat &amp; Grounding Design Report
+            </h1>
+            <p className="text-[11px] font-bold mt-1 text-gray-600">
+              {inputs.Vs} kV Switchyard ({inputs.L} m × {inputs.B} m, A = {step4.A_area} m²) · Soil ρ = {inputs.rho} Ω·m · Surface ρs = {inputs.rho_s} Ω·m (Hs = {inputs.Hs} m)
+            </p>
+            <p className="text-[10px] italic mt-1 text-gray-600">
+              Mode: {inputs.reproductionMode ? "PDF Reproduction" : "Rigorous Physics"} · Material DB: {step2.materialTableUsed} · Worst-case verification: {results.worstCaseVerification}
+            </p>
+          </div>
+          <div className="text-right text-[10px] uppercase font-bold text-gray-500">
+            GridIntel Substation Design <br/> {new Date().toLocaleDateString()}
+          </div>
+        </div>
+
+        <div className="space-y-5">
+          <div className="calc-block">
+            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
+              1. Conductor Sizing, Tolerable Limits &amp; Sverak Grid Resistance
+            </h2>
+            <table className="pdf-table">
+              <tbody>
+                <tr><td>Conductor Material &amp; Sizing</td><td className="font-mono font-bold">{results.material.name} · Req: {step2.A_req_mm2.toFixed(2)} mm² ({step2.Akcmil.toFixed(2)} kcmil) vs Selected: {step2.A_selected_mm2.toFixed(1)} mm² ({step2.isConductorSafe ? "SAFE" : "FAIL"})</td></tr>
+                <tr><td>Surface Derating &amp; Tolerable Touch/Step (50 kg / 70 kg)</td><td className="font-mono">Cs = {step3.Cs.toFixed(4)} · Etouch50/70 = {step3.Etouch50.toFixed(1)} / {step3.Etouch70.toFixed(1)} V · Estep50/70 = {step3.Estep50.toFixed(1)} / {step3.Estep70.toFixed(1)} V</td></tr>
+                <tr><td>Buried Conductor &amp; Sverak Resistance (Rg)</td><td className="font-mono font-bold">Lc = {step4.Lc.toFixed(1)} m, LR = {step4.LR.toFixed(1)} m, LT = {step4.LT.toFixed(1)} m · Rg = {step5.Rg.toFixed(4)} Ω (IG = {step6.IG.toFixed(1)} A, GPR = {step7.GPR.toFixed(1)} V)</td></tr>
+                <tr><td>Geometry &amp; Mesh/Step Potentials</td><td className="font-mono font-bold">n = {step8.n.toFixed(2)}, Ki = {step8.Ki.toFixed(3)}, Km = {step8.Km.toFixed(4)}, Ks = {step8.Ks.toFixed(4)} · Em = {step8.Em.toFixed(2)} V, Es = {step8.Es.toFixed(2)} V ({verdict.summaryStatus})</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="calc-block">
+            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
+              2. Side-by-Side Rod Comparison (Without Rods vs With Rods)
+            </h2>
+            <table className="pdf-table">
+              <thead>
+                <tr>
+                  <th>Configuration</th>
+                  <th>LT (m)</th>
+                  <th>Rg (Ω)</th>
+                  <th>Kii</th>
+                  <th>Km</th>
+                  <th>Em (V)</th>
+                  <th>Es (V)</th>
+                  <th>50 kg / 70 kg Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[rodComparison.withoutRods, rodComparison.withRods].map((r, i) => (
+                  <tr key={i}>
+                    <td>{r.label}</td>
+                    <td className="font-mono">{r.LT_m.toFixed(0)}</td>
+                    <td className="font-mono">{r.Rg_ohm.toFixed(3)}</td>
+                    <td className="font-mono">{r.Kii.toFixed(3)}</td>
+                    <td className="font-mono">{r.Km.toFixed(4)}</td>
+                    <td className="font-mono font-bold">{r.Em_V.toFixed(2)}</td>
+                    <td className="font-mono">{r.Es_V.toFixed(2)}</td>
+                    <td className="font-bold">{r.touchSafe50 && r.stepSafe50 ? "50kg PASS" : "50kg MODIFY"} / {r.touchSafe70 && r.stepSafe70 ? "70kg PASS" : "70kg MODIFY"}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

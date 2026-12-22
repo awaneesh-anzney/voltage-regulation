@@ -4,6 +4,14 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { Sidebar } from "@/components/v2/Sidebar";
 import { TopBar } from "@/components/v2/TopBar";
 import { BentoHome } from "@/components/v2/BentoHome";
+import { calculateCTSizing } from "@/lib/ctSizingEngine";
+import { calculateProtection } from "@/lib/protectionEngine";
+import {
+  buildHomeDashboardRollup,
+  evaluateConductorSizingQuick,
+  evaluateLossesQuick,
+  type ReportTargetKey,
+} from "@/lib/homeSummaryEngine";
 import { SCForcesInspector, SCForcesCanvas } from "@/components/v2/SCForcesModule";
 import { SagTensionInspector, SagTensionCanvas } from "@/components/v2/SagTensionModule";
 import { FaultInspector, FaultCanvas } from "@/components/v2/FaultModule";
@@ -11,8 +19,8 @@ import { CommandPalette } from "@/components/v2/CommandPalette";
 import { StaleWarning } from "@/components/v2/TrustWidgets";
 import { HistoryModule } from "@/components/v2/HistoryModule";
 import { ReportModule } from "@/components/v2/ReportModule";
-import { LoadFlowInspector, LoadFlowCanvas, getDefaultBuses, getDefaultBranches } from "@/components/v2/LoadFlowModule";
-import { LossesInspector, LossesCanvas, getDefaultLossesInputs } from "@/components/v2/LossesModule";
+import { LoadFlowInspector, LoadFlowCanvas } from "@/components/v2/LoadFlowModule";
+import { LossesInspector, LossesCanvas } from "@/components/v2/LossesModule";
 import { CTSizingInspector, CTSizingCanvas } from "@/components/v2/CTSizingModule";
 import { ProtectionInspector, ProtectionCanvas } from "@/components/v2/ProtectionModule";
 import { ContingencyCanvas } from "@/components/v2/ContingencyModule";
@@ -37,28 +45,27 @@ import {
   getDefaultReactorInput,
   type ReactorClearanceInput,
 } from "@/lib/reactorClearanceEngine";
-import type { EarthmatInput } from "@/lib/earthmatEngine";
+import { calculateEarthmat, type EarthmatInput } from "@/lib/earthmatEngine";
 import type { ModuleId } from "@/components/v2/Sidebar";
 
-import { computeSCForces, getDefaultInputs } from "@/lib/scForcesEngine";
-import type { SCInputs } from "@/lib/scForcesEngine";
-import { computeSagTension, getDefaultSagTensionInputs } from "@/lib/sagTensionEngine";
+import { computeSCForces } from "@/lib/scForcesEngine";
+import { SCInputValidationError, type ValidationError } from "@/lib/scValidation";
+import type { SCInputs } from "@/lib/types/scForcesTypes";
+import { computeSagTension } from "@/lib/sagTensionEngine";
 import type { SagTensionInputs } from "@/lib/sagTensionEngine";
 import { calculateFaults } from "@/lib/faultSolver";
-import type { FaultInput, FaultResults } from "@/lib/faultSolver";
+import type { FaultInput } from "@/lib/faultSolver";
 import { runNewtonRaphsonLoadFlow } from "@/lib/loadFlowSolver";
-import type { Bus, Branch, LoadFlowResult } from "@/lib/loadFlowSolver";
+import type { Bus, Branch } from "@/lib/loadFlowSolver";
 import type { LossesInputs } from "@/components/v2/LossesModule";
 import { useHistoryState } from "@/lib/useHistoryState";
 import { autoFillSCForcesFields } from "@/lib/ceaClearances";
-import { calculateCTSizing, getDefaultCTSizingInputs } from "@/lib/ctSizingEngine";
 import type { CTSizingInputs } from "@/lib/ctSizingEngine";
-import { calculateProtection, getDefaultProtectionInputs } from "@/lib/protectionEngine";
 import type { ProtectionInputs } from "@/lib/protectionEngine";
 
 import {
   Network, DollarSign, Shield,
-  Sparkles, FileText, History, Construction, ShieldAlert, FolderOpen, Scale, Compass, Maximize2, CloudLightning, Magnet
+  Sparkles, FileText, Construction, ShieldAlert, FolderOpen, Scale, Compass, Maximize2, CloudLightning, Magnet
 } from "lucide-react";
 
 import { ProjectState } from "@/lib/workspaceTypes";
@@ -102,6 +109,26 @@ const MODULE_CONFIG: Record<string, { name: string; icon: React.ElementType; des
 // Modules that have the Right Inspector panel
 const MODULES_WITH_INSPECTOR: ModuleId[] = ["scforces", "sagtension", "conductorsizing", "fault", "loadflow", "losses", "ctsizing", "protection", "earthmat", "airclearances", "lightning", "reactorclearances"];
 
+type WorkspaceHook = ReturnType<typeof useWorkspaceState>;
+
+interface V2WorkspaceProps {
+  ws: WorkspaceHook;
+  activeModule: ModuleId;
+  setActiveModule: (id: ModuleId) => void;
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (val: boolean) => void;
+  commandPaletteOpen: boolean;
+  setCommandPaletteOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  reportTarget: ReportTargetKey | "dashboard";
+  reportSession: number;
+  handleOpenReport: (target?: ReportTargetKey) => void;
+  mobileSidebarOpen: boolean;
+  setMobileSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  mobileInspectorOpen: boolean;
+  setMobileInspectorOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  onWorkspaceReload: () => void;
+}
+
 export default function V2Page() {
   // ─── Workspace State ───
   const ws = useWorkspaceState();
@@ -110,26 +137,34 @@ export default function V2Page() {
   const [activeModule, setActiveModuleRaw] = useState<ModuleId>("home");
   const [sidebarCollapsed, setSidebarCollapsedRaw] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState<ReportTargetKey | "dashboard">("dashboard");
+  const [reportSession, setReportSession] = useState(0);
+  const [workspaceEpoch, setWorkspaceEpoch] = useState(0);
 
   // ─── Mobile Responsiveness State ───
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
 
-  // Restore persisted UI state on mount
+  // Restore persisted UI state on mount (deferred via microtask so initial hydration stays SSR-identical)
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (typeof window === "undefined") return;
+    queueMicrotask(() => {
       try {
         const savedModule = localStorage.getItem("gridintel-v2-active-module");
         if (savedModule) setActiveModuleRaw(savedModule as ModuleId);
         const savedCollapsed = localStorage.getItem("gridintel-v2-sidebar-collapsed");
         if (savedCollapsed) setSidebarCollapsedRaw(savedCollapsed === "true");
       } catch {}
-    }
+    });
   }, []);
 
   // Wrapped setters that persist to localStorage
   const setActiveModule = useCallback((id: ModuleId) => {
     setActiveModuleRaw(id);
+    setReportTarget("dashboard");
+    if (id === "report") {
+      setReportSession((prev) => prev + 1);
+    }
     if (typeof window !== "undefined") localStorage.setItem("gridintel-v2-active-module", id);
     setMobileSidebarOpen(false); // Auto-close sidebar on mobile when navigating
   }, []);
@@ -139,19 +174,68 @@ export default function V2Page() {
     try { localStorage.setItem("gridintel-v2-sidebar-collapsed", String(val)); } catch {}
   }, []);
 
-  // Global state
-  const [systemVoltage_kV] = useState(220);
-  const [baseMVA] = useState(1000);
-  const [conductorSizingInputs, setConductorSizingInputs] = useState<ConductorSizingState>(getDefaultConductorSizingState);
-  const [earthmatInputs, setEarthmatInputs] = useState<EarthmatInput>(getDefaultEarthmatInputs);
+  const handleOpenReport = useCallback((target?: ReportTargetKey) => {
+    setReportTarget(target ?? "dashboard");
+    setReportSession((prev) => prev + 1);
+    setActiveModuleRaw("report");
+    if (typeof window !== "undefined") localStorage.setItem("gridintel-v2-active-module", "report");
+    setMobileSidebarOpen(false);
+  }, []);
 
-  // ─── History-tracked project state (scoped to ACTIVE CASE) ───
+  if (!ws.isInitialized) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-background text-muted-foreground text-[13px] font-mono">
+        Loading GridIntel workspace...
+      </div>
+    );
+  }
+
+  return (
+    <V2Workspace
+      key={`${ws.activeCase.id}-${workspaceEpoch}`}
+      ws={ws}
+      activeModule={activeModule}
+      setActiveModule={setActiveModule}
+      sidebarCollapsed={sidebarCollapsed}
+      setSidebarCollapsed={setSidebarCollapsed}
+      commandPaletteOpen={commandPaletteOpen}
+      setCommandPaletteOpen={setCommandPaletteOpen}
+      reportTarget={reportTarget}
+      reportSession={reportSession}
+      handleOpenReport={handleOpenReport}
+      mobileSidebarOpen={mobileSidebarOpen}
+      setMobileSidebarOpen={setMobileSidebarOpen}
+      mobileInspectorOpen={mobileInspectorOpen}
+      setMobileInspectorOpen={setMobileInspectorOpen}
+      onWorkspaceReload={() => setWorkspaceEpoch((prev) => prev + 1)}
+    />
+  );
+}
+
+function V2Workspace({
+  ws,
+  activeModule,
+  setActiveModule,
+  sidebarCollapsed,
+  setSidebarCollapsed,
+  commandPaletteOpen,
+  setCommandPaletteOpen,
+  reportTarget,
+  reportSession,
+  handleOpenReport,
+  mobileSidebarOpen,
+  setMobileSidebarOpen,
+  mobileInspectorOpen,
+  setMobileInspectorOpen,
+  onWorkspaceReload,
+}: V2WorkspaceProps) {
+  // ─── History-tracked project state (scoped cleanly to ACTIVE CASE via key) ───
   const projectHistory = useHistoryState<ProjectState>(
     ws.activeCase.state,
     "Case opened",
     undefined, // Do NOT persist history to localStorage directly
     ws.updateActiveCaseState,
-    ws.activeCase.id // resetToken
+    ws.activeCase.updatedAt
   );
   
   const project = projectHistory.state;
@@ -175,13 +259,13 @@ export default function V2Page() {
   // ─── Derived calculations ───
   const { scResults, scValidationErrors } = useMemo(() => {
     try {
-      return { scResults: computeSCForces(project.scInputs), scValidationErrors: [] };
-    } catch (err: any) {
-      if (err.name === "SCInputValidationError") {
+      return { scResults: computeSCForces(project.scInputs), scValidationErrors: [] as ValidationError[] };
+    } catch (err: unknown) {
+      if (err instanceof SCInputValidationError) {
         return { scResults: null, scValidationErrors: err.errors };
       }
       console.error(err);
-      return { scResults: null, scValidationErrors: [] };
+      return { scResults: null, scValidationErrors: [] as ValidationError[] };
     }
   }, [project.scInputs]);
   const sagResults = useMemo(() => computeSagTension(project.sagInputs), [project.sagInputs]);
@@ -209,6 +293,50 @@ export default function V2Page() {
     () => computeReactorClearances(reactorInputs),
     [reactorInputs]
   );
+  const earthmatInputs = useMemo(
+    () => project.earthmatInputs ?? getDefaultEarthmatInputs(),
+    [project.earthmatInputs]
+  );
+  const earthmatResults = useMemo(
+    () => calculateEarthmat(earthmatInputs),
+    [earthmatInputs]
+  );
+
+  const conductorSizingInputs = useMemo(
+    () => project.conductorSizingInputs ?? getDefaultConductorSizingState(),
+    [project.conductorSizingInputs]
+  );
+
+  const updateConductorSizingInputs = useCallback(
+    (nextInputs: ConductorSizingState | ((prev: ConductorSizingState) => ConductorSizingState)) => {
+      const resolved = typeof nextInputs === "function" ? nextInputs(conductorSizingInputs) : nextInputs;
+      projectHistory.setState(
+        { ...project, conductorSizingInputs: resolved },
+        "Updated Conductor Sizing parameters"
+      );
+    },
+    [conductorSizingInputs, project, projectHistory]
+  );
+
+  const lossesDerived = useMemo(
+    () => evaluateLossesQuick(project.lossesInputs),
+    [project.lossesInputs]
+  );
+
+  const ctDerived = useMemo(
+    () => calculateCTSizing(project.ctInputs),
+    [project.ctInputs]
+  );
+
+  const protectionDerived = useMemo(
+    () => calculateProtection(project.protectionInputs),
+    [project.protectionInputs]
+  );
+
+  const conductorSizingDerived = useMemo(
+    () => evaluateConductorSizingQuick(conductorSizingInputs),
+    [conductorSizingInputs]
+  );
 
   // ─── Update helpers ───
   const updateFaultInputs = useCallback((partial: Partial<FaultInput>) => {
@@ -227,16 +355,18 @@ export default function V2Page() {
 
   const runFaultCalc = useCallback(() => {
     const results = calculateFaults(project.faultInputs);
+    const xr = results.zTotalPositive.x / Math.max(results.zTotalPositive.r, 0.0001);
+    const ik3A = results.i3Phase * 1000;
     // Link Fault Current to other modules
     projectHistory.setState(
       { 
         ...project, 
         faultResults: results,
-        scInputs: { ...project.scInputs, ik3: results.i3Phase * 1000, xr: project.faultInputs.lineXPerKm / Math.max(project.faultInputs.lineRPerKm, 0.0001) },
-        ctInputs: { ...project.ctInputs, faultCurrentA: results.i3Phase * 1000, xrRatio: project.faultInputs.lineXPerKm / Math.max(project.faultInputs.lineRPerKm, 0.0001) },
-        protectionInputs: { ...project.protectionInputs, faultCurrentA: results.i3Phase * 1000 },
+        scInputs: { ...project.scInputs, ik3: ik3A, xr },
+        ctInputs: { ...project.ctInputs, faultCurrentA: ik3A, xrRatio: xr },
+        protectionInputs: { ...project.protectionInputs, faultCurrentA: ik3A },
         hasLinkedFault: true,
-        faultLinkedValues: { ik3: results.i3Phase * 1000, xr: project.faultInputs.lineXPerKm / Math.max(project.faultInputs.lineRPerKm, 0.0001) },
+        faultLinkedValues: { ik3: ik3A, xr },
       },
       "Computed Fault Analysis & linked downstream modules"
     );
@@ -305,8 +435,12 @@ export default function V2Page() {
   }, [project, projectHistory]);
 
   const removeLfBus = useCallback((idx: number) => {
+    const removedId = project.lfBuses[idx]?.id;
     const newBuses = project.lfBuses.filter((_, i) => i !== idx);
-    projectHistory.setState({ ...project, lfBuses: newBuses }, "Removed Load Flow Bus");
+    const newBranches = removedId === undefined
+      ? project.lfBranches
+      : project.lfBranches.filter((br) => br.fromBus !== removedId && br.toBus !== removedId);
+    projectHistory.setState({ ...project, lfBuses: newBuses, lfBranches: newBranches }, "Removed Load Flow Bus");
   }, [project, projectHistory]);
 
   const removeLfBranch = useCallback((idx: number) => {
@@ -322,6 +456,33 @@ export default function V2Page() {
     } catch (e) {
       console.error(e);
     }
+  }, [project, projectHistory]);
+
+  const runBaseline = useCallback(() => {
+    const faultRes = calculateFaults(project.faultInputs);
+    const xr = faultRes.zTotalPositive.x / Math.max(faultRes.zTotalPositive.r, 0.0001);
+    const ik3A = faultRes.i3Phase * 1000;
+    let lfRes = project.lfResult;
+    try {
+      lfRes = runNewtonRaphsonLoadFlow(project.lfBuses, project.lfBranches, project.lfBaseMva);
+    } catch (e) {
+      console.error(e);
+    }
+    projectHistory.setState(
+      {
+        ...project,
+        faultResults: faultRes,
+        lfResult: lfRes,
+        scInputs: { ...project.scInputs, ik3: ik3A, xr },
+        ctInputs: { ...project.ctInputs, faultCurrentA: ik3A, xrRatio: xr },
+        protectionInputs: { ...project.protectionInputs, faultCurrentA: ik3A },
+        hasLinkedFault: true,
+        faultLinkedValues: { ik3: ik3A, xr },
+      },
+      "Ran Baseline (Fault Analysis + Load Flow)"
+    );
+    projectHistory.commit("Ran Baseline (Fault Analysis + Load Flow)");
+    setStaleFaultDismissed(false);
   }, [project, projectHistory]);
 
   const updateLossesInputs = useCallback((partial: Partial<LossesInputs>) => {
@@ -351,6 +512,13 @@ export default function V2Page() {
       "Updated Air-Core Reactor parameters"
     );
   }, [project, projectHistory]);
+
+  const updateEarthmatInputs = useCallback((partial: Partial<EarthmatInput>) => {
+    projectHistory.setState(
+      { ...project, earthmatInputs: { ...earthmatInputs, ...partial } },
+      "Updated Earthmat Design parameters"
+    );
+  }, [earthmatInputs, project, projectHistory]);
 
   const handleSyncBilToLightning = useCallback(() => {
     const synced: LightningUnifiedInput = {
@@ -396,6 +564,66 @@ export default function V2Page() {
   const isStaleSag = project.hasLinkedSag && project.sagLinkedValues &&
     (Math.abs(project.sagLinkedValues.fst_kg - project.scInputs.fst_kg) > 0.1) && !staleSagDismissed;
 
+  const homeRollup = useMemo(
+    () =>
+      buildHomeDashboardRollup({
+        faultInputs: project.faultInputs,
+        faultResults: project.faultResults,
+        lfBuses: project.lfBuses,
+        lfBranches: project.lfBranches,
+        lfBaseMva: project.lfBaseMva,
+        lfResult: project.lfResult,
+        lossesInputs: project.lossesInputs,
+        lossesDerived,
+        ctInputs: project.ctInputs,
+        ctDerived,
+        protectionInputs: project.protectionInputs,
+        protectionDerived,
+        conductorSizingInputs,
+        conductorSizingDerived,
+        sagResults,
+        scInputs: project.scInputs,
+        scResults,
+        scValidationErrors,
+        airClearancesResults,
+        lightningResults,
+        reactorResults,
+        earthmatResults,
+        hasLinkedFault: project.hasLinkedFault,
+        hasLinkedSag: project.hasLinkedSag,
+        isStaleFault: Boolean(isStaleFault),
+        isStaleSag: Boolean(isStaleSag),
+      }),
+    [
+      project.faultInputs,
+      project.faultResults,
+      project.lfBuses,
+      project.lfBranches,
+      project.lfBaseMva,
+      project.lfResult,
+      project.lossesInputs,
+      lossesDerived,
+      project.ctInputs,
+      ctDerived,
+      project.protectionInputs,
+      protectionDerived,
+      conductorSizingInputs,
+      conductorSizingDerived,
+      sagResults,
+      project.scInputs,
+      scResults,
+      scValidationErrors,
+      airClearancesResults,
+      lightningResults,
+      reactorResults,
+      earthmatResults,
+      project.hasLinkedFault,
+      project.hasLinkedSag,
+      isStaleFault,
+      isStaleSag,
+    ]
+  );
+
   const handleFaultFeedToSC = useCallback((data: { ik3_A: number; xr_ratio: number; voltage_kV: number }) => {
     const { phaseToPhaseClearanceM, suggestedPhaseSpacingM } = autoFillSCForcesFields(data.voltage_kV);
     const newScInputs = {
@@ -418,7 +646,7 @@ export default function V2Page() {
     projectHistory.commit(`Linked Fault → SC Forces (I_k3 = ${(data.ik3_A / 1000).toFixed(1)} kA)`);
     setStaleFaultDismissed(false);
     setActiveModule("scforces");
-  }, [project, projectHistory]);
+  }, [project, projectHistory, setActiveModule]);
 
   const handleSagFeedToSC = useCallback((data: { fst_kg: number; span_m: number; conductorName: string }) => {
     projectHistory.setState(
@@ -433,7 +661,7 @@ export default function V2Page() {
     projectHistory.commit(`Linked Sag-Tension → SC Forces (F_st = ${data.fst_kg.toFixed(0)} kg)`);
     setStaleSagDismissed(false);
     setActiveModule("scforces");
-  }, [project, projectHistory]);
+  }, [project, projectHistory, setActiveModule]);
 
   // Count active links
   const activeLinksCount = (project.hasLinkedFault ? 1 : 0) + (project.hasLinkedSag ? 1 : 0);
@@ -443,7 +671,6 @@ export default function V2Page() {
     if (window.confirm("Create a new case in the current project?")) {
       const pIdx = ws.workspace.projects.findIndex(p => p.id === ws.workspace.activeProjectId);
       if (pIdx === -1) return;
-      const project = ws.workspace.projects[pIdx];
       const newName = prompt("Enter a name for the new case:", `Case ${ws.activeStudy.cases.length + 1}`);
       if (!newName) return;
       
@@ -476,19 +703,49 @@ export default function V2Page() {
         const data = JSON.parse(e.target?.result as string);
         if (data._version === "gridintel-workspace-v1" && data.workspace) {
           ws.setWorkspace(data.workspace);
+          onWorkspaceReload();
           setActiveModule("home");
         } else if (data.state) {
           // Backward compatibility with single-case exports
           alert("Legacy single-case file detected. Creating a new project for it.");
           const newProjectName = data.projectName || "Imported Project";
-          ws.createProject(newProjectName);
-          // Need to manually set state since createProject is async-ish via setState, 
-          // we should just inject it directly.
-          ws.setWorkspace(prev => {
-            const p = prev.projects[prev.projects.length - 1];
-            p.studies[0].cases[0].state = data.state;
-            return { ...prev };
-          });
+          const now = Date.now();
+          const newCaseId = `case-${now}`;
+          const newStudyId = `study-${now}`;
+          const newProjId = `proj-${now}`;
+          ws.setWorkspace((prev) => ({
+            ...prev,
+            activeProjectId: newProjId,
+            projects: [
+              ...prev.projects,
+              {
+                id: newProjId,
+                name: newProjectName,
+                description: "",
+                activeStudyId: newStudyId,
+                studies: [
+                  {
+                    id: newStudyId,
+                    name: "Imported Study",
+                    description: "Imported single-case project",
+                    activeCaseId: newCaseId,
+                    cases: [
+                      {
+                        id: newCaseId,
+                        name: "Base Case",
+                        description: "Imported state",
+                        createdAt: now,
+                        updatedAt: now,
+                        state: data.state,
+                        isBaseCase: true,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }));
+          onWorkspaceReload();
           setActiveModule("home");
         } else {
           alert("Invalid workspace file.");
@@ -499,7 +756,7 @@ export default function V2Page() {
       }
     };
     reader.readAsText(file);
-  }, [ws, setActiveModule]);
+  }, [ws, setActiveModule, onWorkspaceReload]);
 
   // ─── Global keyboard shortcuts ───
   useEffect(() => {
@@ -508,7 +765,15 @@ export default function V2Page() {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
         setCommandPaletteOpen(prev => !prev);
+        return;
       }
+      const target = e.target as HTMLElement | null;
+      const isEditingText = target && (
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable
+      );
+      if (isEditingText) return;
       // Ctrl+Z → Undo
       if ((e.metaKey || e.ctrlKey) && e.key === "z" && !e.shiftKey) {
         e.preventDefault();
@@ -522,7 +787,7 @@ export default function V2Page() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [projectHistory]);
+  }, [projectHistory, setCommandPaletteOpen]);
 
   // Check if current module has inspector
   const showInspector = MODULES_WITH_INSPECTOR.includes(activeModule);
@@ -530,7 +795,14 @@ export default function V2Page() {
   const renderCanvas = () => {
     switch (activeModule) {
       case "home":
-        return <BentoHome />;
+        return (
+          <BentoHome
+            rollup={homeRollup}
+            onNavigate={setActiveModule}
+            onOpenReport={handleOpenReport}
+            onRunBaseline={runBaseline}
+          />
+        );
       case "projects":
         return (
           <ProjectManagerModule 
@@ -563,7 +835,7 @@ export default function V2Page() {
                     if (project.faultResults) {
                       handleFaultFeedToSC({
                         ik3_A: project.faultResults.i3Phase * 1000,
-                        xr_ratio: project.faultInputs.lineXPerKm / Math.max(project.faultInputs.lineRPerKm, 0.0001),
+                        xr_ratio: project.faultResults.zTotalPositive.x / Math.max(project.faultResults.zTotalPositive.r, 0.0001),
                         voltage_kV: project.faultInputs.voltageKv,
                       });
                     }
@@ -593,7 +865,7 @@ export default function V2Page() {
               <div className="bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded text-sm mb-4">
                 <strong>Validation Errors:</strong>
                 <ul className="list-disc pl-5 mt-1">
-                  {scValidationErrors.map((e: any, i: number) => (
+                  {scValidationErrors.map((e, i) => (
                     <li key={i}>[{e.field}] {e.message}</li>
                   ))}
                 </ul>
@@ -622,6 +894,8 @@ export default function V2Page() {
       case "report":
         return (
           <ReportModule
+            key={`${reportSession}-${reportTarget}`}
+            initialReport={reportTarget}
             project={project}
             scResults={scResults}
             faultResults={project.faultResults}
@@ -629,12 +903,13 @@ export default function V2Page() {
             airClearancesResults={airClearancesResults}
             lightningResults={lightningResults}
             reactorResults={reactorResults}
+            earthmatResults={earthmatResults}
           />
         );
       case "loadflow":
         return <LoadFlowCanvas buses={project.lfBuses} branches={project.lfBranches} result={project.lfResult} />;
       case "losses":
-        return <LossesCanvas inputs={project.lossesInputs} />;
+        return <LossesCanvas inputs={project.lossesInputs} onApplyConfig={updateLossesInputs} />;
       case "ctsizing":
         return <CTSizingCanvas inputs={project.ctInputs} />;
       case "protection":
@@ -642,12 +917,12 @@ export default function V2Page() {
       case "contingency":
         return <ContingencyCanvas buses={project.lfBuses} branches={project.lfBranches} baseMva={project.lfBaseMva} />;
       case "conductorsizing":
-        return <ConductorSizingCanvas inputs={conductorSizingInputs} onUpdateInputs={setConductorSizingInputs} />;
+        return <ConductorSizingCanvas inputs={conductorSizingInputs} onUpdateInputs={updateConductorSizingInputs} />;
       case "earthmat":
         return (
           <EarthmatCanvas
             inputs={earthmatInputs}
-            onApplyOptimization={(partial) => setEarthmatInputs(prev => ({ ...prev, ...partial }))}
+            onApplyOptimization={updateEarthmatInputs}
           />
         );
       case "airclearances":
@@ -753,14 +1028,14 @@ export default function V2Page() {
         return (
           <ConductorSizingInspector
             inputs={conductorSizingInputs}
-            onUpdateInputs={setConductorSizingInputs}
+            onUpdateInputs={updateConductorSizingInputs}
           />
         );
       case "earthmat":
         return (
           <EarthmatInspector
             inputs={earthmatInputs}
-            onUpdate={(partial) => setEarthmatInputs(prev => ({ ...prev, ...partial }))}
+            onUpdate={updateEarthmatInputs}
           />
         );
       case "airclearances":
@@ -789,54 +1064,70 @@ export default function V2Page() {
     }
   };
 
+  const handleRunActiveModule = useCallback(() => {
+    if (activeModule === "fault") {
+      runFaultCalc();
+    } else if (activeModule === "loadflow") {
+      runLoadFlow();
+    } else if (activeModule === "scforces") {
+      projectHistory.commit("Calculated SC Forces");
+    } else if (activeModule === "home") {
+      runBaseline();
+    }
+  }, [activeModule, runFaultCalc, runLoadFlow, projectHistory, runBaseline]);
+
   return (
-    <div className="h-screen flex flex-col bg-background text-foreground overflow-hidden">
+    <div className="h-screen flex flex-col bg-background text-foreground overflow-hidden print:h-auto print:overflow-visible">
       {/* Command Palette */}
       <CommandPalette
         isOpen={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         onNavigate={setActiveModule}
+        onRunCalculation={handleRunActiveModule}
         onNewCase={handleNewCase}
         onSaveCase={handleSaveCase}
         onLoadCase={handleLoadCase}
       />
 
       {/* Top Bar */}
-      <TopBar
-        activeModule={activeModule}
-        projectName={projectName}
-        activeStudyName={ws.activeStudy.name}
-        activeCaseName={ws.activeCase.name}
-        onProjectNameChange={setProjectName}
-        systemVoltage_kV={systemVoltage_kV}
-        baseMVA={baseMVA}
-        activeLinksCount={activeLinksCount}
-        onCommandPalette={() => setCommandPaletteOpen(true)}
-        canUndo={projectHistory.canUndo}
-        canRedo={projectHistory.canRedo}
-        onUndo={projectHistory.undo}
-        onRedo={projectHistory.redo}
-        onNewCase={handleNewCase}
-        onSaveCase={handleSaveCase}
-        onLoadCase={handleLoadCase}
-        onMobileSidebarToggle={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-        onMobileInspectorToggle={() => setMobileInspectorOpen(!mobileInspectorOpen)}
-        showInspectorToggle={showInspector}
-      />
+      <div className="print:hidden">
+        <TopBar
+          activeModule={activeModule}
+          projectName={projectName}
+          activeStudyName={ws.activeStudy.name}
+          activeCaseName={ws.activeCase.name}
+          onProjectNameChange={setProjectName}
+          systemVoltage_kV={project.faultInputs.voltageKv}
+          baseMVA={project.faultInputs.sourceMva}
+          activeLinksCount={activeLinksCount}
+          onCommandPalette={() => setCommandPaletteOpen(true)}
+          canUndo={projectHistory.canUndo}
+          canRedo={projectHistory.canRedo}
+          onUndo={projectHistory.undo}
+          onRedo={projectHistory.redo}
+          onNewCase={handleNewCase}
+          onSaveCase={handleSaveCase}
+          onLoadCase={handleLoadCase}
+          onMobileSidebarToggle={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+          onMobileInspectorToggle={() => setMobileInspectorOpen(!mobileInspectorOpen)}
+          showInspectorToggle={showInspector}
+        />
+      </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="flex-1 flex overflow-hidden relative print:overflow-visible">
         
         {/* Mobile Backdrop for Sidebar */}
         {mobileSidebarOpen && (
           <div 
-            className="fixed inset-0 z-40 bg-black/50 md:hidden"
+            className="fixed inset-0 z-40 bg-black/50 md:hidden print:hidden"
             onClick={() => setMobileSidebarOpen(false)}
           />
         )}
 
         {/* Left Sidebar */}
         <div className={`
+          print:hidden
           absolute inset-y-0 left-0 z-50 transform transition-transform duration-300 md:relative md:translate-x-0 h-full
           ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"}
         `}>
@@ -849,14 +1140,14 @@ export default function V2Page() {
         </div>
 
         {/* Center Canvas */}
-        <div className="flex-1 overflow-y-auto bg-background min-w-0">
+        <div className="flex-1 overflow-y-auto bg-background min-w-0 print:overflow-visible">
           {renderCanvas()}
         </div>
 
         {/* Mobile Backdrop for Inspector */}
         {mobileInspectorOpen && showInspector && (
           <div 
-            className="fixed inset-0 z-40 bg-black/50 md:hidden"
+            className="fixed inset-0 z-40 bg-black/50 md:hidden print:hidden"
             onClick={() => setMobileInspectorOpen(false)}
           />
         )}
@@ -864,6 +1155,7 @@ export default function V2Page() {
         {/* Right Inspector */}
         {showInspector && (
           <div className={`
+            print:hidden
             absolute inset-y-0 right-0 z-50 transform transition-transform duration-300 md:relative md:translate-x-0 h-full
             ${mobileInspectorOpen ? "translate-x-0" : "translate-x-full"}
             w-[320px] shrink-0 border-l border-border bg-background overflow-y-auto shadow-2xl md:shadow-none

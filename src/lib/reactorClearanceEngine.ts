@@ -384,6 +384,9 @@ export function computeReactorClearances(
   ]);
 
   const omega = 2 * Math.PI * input.frequency_Hz;
+  const ratedCurrent_A = Math.max(0, input.ratedCurrent_A);
+  const turns_n = Math.max(0, input.turns_n);
+  const inductance_mH = Math.max(0, input.inductance_mH);
   const OD = Math.max(0.2, input.outerDiameter_m);
   const ID = Math.max(0.05, Math.min(OD - 0.02, input.innerDiameter_m));
   const meanDiameter_m = (OD + ID) / 2;
@@ -391,10 +394,10 @@ export function computeReactorClearances(
   const Lw = Math.max(0.2, input.windingLength_m);
 
   // Electrical basics
-  const L_H = input.inductance_mH / 1000;
+  const L_H = inductance_mH / 1000;
   const reactance_ohm = omega * L_H;
   const reactivePower_Mvar_singlePhase =
-    (input.ratedCurrent_A * input.ratedCurrent_A * reactance_ohm) / 1e6;
+    (ratedCurrent_A * ratedCurrent_A * reactance_ohm) / 1e6;
 
   // --- 1. Stray Magnetic Field (Eq. 2–4) with Far-Field Validity Guard ---
   const r_center_m = Math.max(0.1, OD / 2 + Math.max(0, input.fieldCheckSurfaceDistance_m));
@@ -416,7 +419,7 @@ export function computeReactorClearances(
     Math.pow(Math.sin(thetaRad), 2) + Math.pow(Math.cos(thetaRad), 2) / 4
   );
   const calcDipoleB_mT = (r_m: number, fDir: number) =>
-    ((MU0 * input.turns_n * input.ratedCurrent_A * meanDiameter_m * meanDiameter_m) /
+    ((MU0 * turns_n * ratedCurrent_A * meanDiameter_m * meanDiameter_m) /
       (8 * Math.pow(Math.max(0.1, r_m), 3))) *
     fDir *
     1000;
@@ -540,10 +543,20 @@ export function computeReactorClearances(
 
   // --- 5. Terminal, Connector Flag & Heat-Sink Sizing Audit ---
   const tempSpec = TERMINAL_TEMP_LIMITS_C[input.terminalPlating];
-  const requiredCable_MCM = 2 * input.ratedCurrent_A;
+  const effectiveAllowableRise_C = Math.max(0, tempSpec.maxTemp_C - input.ambientTemp_C);
+  if (input.ambientTemp_C >= tempSpec.maxTemp_C) {
+    warnings.push(
+      `Site ambient (${input.ambientTemp_C}°C) meets/exceeds max ${tempSpec.maxTemp_C}°C terminal rating!`
+    );
+  } else if (input.ambientTemp_C > 40) {
+    warnings.push(
+      `Site ambient (${input.ambientTemp_C}°C) > 40°C IEEE C57.16 baseline: allowable terminal rise derates from ${tempSpec.maxRise_C} K to ${effectiveAllowableRise_C.toFixed(0)} K.`
+    );
+  }
+  const requiredCable_MCM = 2 * ratedCurrent_A;
   const requiredCable_mm2 = requiredCable_MCM * KCMIL_TO_MM2;
-  const requiredBusbar_in2 = input.ratedCurrent_A / 500;
-  const requiredBusbar_mm2 = input.ratedCurrent_A / 0.775;
+  const requiredBusbar_in2 = ratedCurrent_A / 500;
+  const requiredBusbar_mm2 = ratedCurrent_A / 0.775;
 
   const isAmpacityHeatSinkOk =
     input.connectionMedium === "cable"

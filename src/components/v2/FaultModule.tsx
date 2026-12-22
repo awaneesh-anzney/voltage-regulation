@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   ShieldAlert, Settings2, ChevronDown, ChevronRight, Zap,
-  AlertTriangle, CheckCircle2, ArrowRight, BookOpen, Link2,
+  AlertTriangle, ArrowRight, BookOpen, Link2,
   BarChart3, FileText
 } from "lucide-react";
 import { calculateFaults } from "@/lib/faultSolver";
@@ -22,7 +22,6 @@ function InputField({ label, value, unit, onChange, step, disabled, iecRef }: {
 }) {
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
-  if (!isFocused && localValue !== String(value)) setLocalValue(String(value));
 
   return (
     <div className="space-y-1">
@@ -31,9 +30,9 @@ function InputField({ label, value, unit, onChange, step, disabled, iecRef }: {
         {iecRef && (
           <div className="group relative cursor-help flex items-center">
             <BookOpen className="w-3 h-3 text-emerald-500/70" />
-            <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1 hidden group-hover:block w-48 p-2 bg-slate-800 border border-slate-700 rounded shadow-xl z-50 text-[10px] leading-tight">
-              <span className="font-bold text-emerald-400 block mb-0.5">{iecRef.clause}</span>
-              <span className="text-slate-300">{iecRef.desc}</span>
+            <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1 hidden group-hover:block w-48 p-2 bg-popover border border-border rounded shadow-xl z-50 text-[10px] leading-tight">
+              <span className="font-bold text-emerald-500 block mb-0.5">{iecRef.clause}</span>
+              <span className="text-muted-foreground">{iecRef.desc}</span>
             </div>
           </div>
         )}
@@ -99,26 +98,32 @@ export function FaultInspector({ inputs, onUpdate, onCalculate }: {
   onCalculate: () => void;
 }) {
   const conductorNames = Object.keys(CONDUCTOR_DATABASE);
-  const [selectedConductor, setSelectedConductor] = useState("Zebra");
+  const [forceCustom, setForceCustom] = useState(false);
   const [isCalculating, setIsCalculating] = useState(false);
 
-  // Sync selected conductor when inputs values change externally
-  useEffect(() => {
-    let matched = "Custom";
+  const selectedConductor = useMemo(() => {
+    if (forceCustom) return "Custom";
     for (const name of Object.keys(CONDUCTOR_DATABASE)) {
       const c = CONDUCTOR_DATABASE[name];
       if (Math.abs(c.resistance - inputs.lineRPerKm) < 0.0001 && Math.abs(c.reactance - inputs.lineXPerKm) < 0.0001) {
-        matched = name;
-        break;
+        return name;
       }
     }
-    setSelectedConductor(matched);
-  }, [inputs.lineRPerKm, inputs.lineXPerKm]);
+    return "Custom";
+  }, [forceCustom, inputs.lineRPerKm, inputs.lineXPerKm]);
 
-  // Debounced live calculation for sliders
+  const prevFaultLocRef = useRef(inputs.faultLocationKm);
+  const onCalculateRef = useRef(onCalculate);
   useEffect(() => {
+    onCalculateRef.current = onCalculate;
+  }, [onCalculate]);
+
+  // Debounced live calculation only when fault location slider changes after mount
+  useEffect(() => {
+    if (prevFaultLocRef.current === inputs.faultLocationKm) return;
+    prevFaultLocRef.current = inputs.faultLocationKm;
     const timer = setTimeout(() => {
-      onCalculate();
+      onCalculateRef.current();
     }, 300);
     return () => clearTimeout(timer);
   }, [inputs.faultLocationKm]);
@@ -159,7 +164,7 @@ export function FaultInspector({ inputs, onUpdate, onCalculate }: {
             <select
               value={inputs.sourceGroundingType ?? "solid"}
               onChange={(e) => {
-                const gType = e.target.value as any;
+                const gType = e.target.value as NonNullable<FaultInput["sourceGroundingType"]>;
                 let rMult = 2.0;
                 let xMult = 2.0;
                 if (gType === "resistance") {
@@ -234,7 +239,7 @@ export function FaultInspector({ inputs, onUpdate, onCalculate }: {
                 <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Winding Config (Vector Group)</label>
                 <select
                   value={inputs.transformerVectorGroup ?? "Dyn"}
-                  onChange={(e) => onUpdate({ transformerVectorGroup: e.target.value as any })}
+                  onChange={(e) => onUpdate({ transformerVectorGroup: e.target.value as NonNullable<FaultInput["transformerVectorGroup"]> })}
                   className="w-full bg-card border border-border rounded-lg px-3 py-2 text-[13px] text-foreground focus:outline-none focus:border-blue-500/30 cursor-pointer"
                 >
                   <option value="Dyn">Dyn (Delta-Wye Grounded) - Source Z0 Blocked</option>
@@ -277,8 +282,10 @@ export function FaultInspector({ inputs, onUpdate, onCalculate }: {
               value={selectedConductor}
               onChange={(e) => {
                 const val = e.target.value;
-                setSelectedConductor(val);
-                if (val !== "Custom") {
+                if (val === "Custom") {
+                  setForceCustom(true);
+                } else {
+                  setForceCustom(false);
                   const spec = CONDUCTOR_DATABASE[val];
                   onUpdate({
                     lineRPerKm: spec.resistance,
@@ -292,8 +299,8 @@ export function FaultInspector({ inputs, onUpdate, onCalculate }: {
               <option value="Custom">Custom Specifications</option>
             </select>
           </div>
-          <InputField label="Resistance R" value={inputs.lineRPerKm} unit="Ω/km" onChange={(v) => { onUpdate({ lineRPerKm: v }); setSelectedConductor("Custom"); }} step={0.0001} />
-          <InputField label="Reactance X" value={inputs.lineXPerKm} unit="Ω/km" onChange={(v) => { onUpdate({ lineXPerKm: v }); setSelectedConductor("Custom"); }} step={0.0001} />
+          <InputField label="Resistance R" value={inputs.lineRPerKm} unit="Ω/km" onChange={(v) => { setForceCustom(false); onUpdate({ lineRPerKm: v }); }} step={0.0001} />
+          <InputField label="Reactance X" value={inputs.lineXPerKm} unit="Ω/km" onChange={(v) => { setForceCustom(false); onUpdate({ lineXPerKm: v }); }} step={0.0001} />
           
           <div className="grid grid-cols-2 gap-2 mt-2">
             <InputField label="Line R0 Mult" value={inputs.zeroSeqRMultiplier} unit="×" onChange={(v) => onUpdate({ zeroSeqRMultiplier: v })} step={0.1} />
@@ -310,7 +317,7 @@ export function FaultInspector({ inputs, onUpdate, onCalculate }: {
             <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Fault Location Type</label>
             <select
               value={inputs.faultType ?? "far-from-generator"}
-              onChange={(e) => onUpdate({ faultType: e.target.value as any })}
+              onChange={(e) => onUpdate({ faultType: e.target.value as NonNullable<FaultInput["faultType"]> })}
               className="w-full bg-card border border-border rounded-lg px-3 py-2 text-[13px] text-foreground focus:outline-none focus:border-blue-500/30 cursor-pointer"
             >
               <option value="far-from-generator">Far-from-Generator (No Symmetrical Decay)</option>
@@ -405,7 +412,7 @@ export function FaultInspector({ inputs, onUpdate, onCalculate }: {
             }, 300);
           }}
           disabled={isCalculating}
-          className="w-full py-3 rounded-xl text-[13px] font-bold text-foreground bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer hover:-translate-y-px active:translate-y-0 shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
+          className="w-full py-3 rounded-xl text-[13px] font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 transition-all cursor-pointer hover:-translate-y-px active:translate-y-0 shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
           {isCalculating ? (
             <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
@@ -464,16 +471,16 @@ function FaultKPI({ label, ik, ip, ib, ith, mva, color, bgBorder, voltageKv, ali
               }`}>
                 {inRange ? "✓ ~Typical Range" : "⚠ Review"}
               </span>
-              <div className={`absolute ${tooltipAlignmentClass} bottom-full mb-1 hidden group-hover/badge:block w-52 p-2 bg-slate-800 border border-slate-700 rounded shadow-xl z-50 text-[10px] leading-tight`}>
-                <span className="font-bold text-slate-200 block mb-0.5">Indicative range, not an IEC-defined threshold.</span>
-                <span className="text-slate-400">{range.label}: {range.min}–{range.max} kA is a rough ballpark for I_k'' at this voltage class.</span>
+              <div className={`absolute ${tooltipAlignmentClass} bottom-full mb-1 hidden group-hover/badge:block w-52 p-2 bg-popover border border-border rounded shadow-xl z-50 text-[10px] leading-tight`}>
+                <span className="font-bold text-popover-foreground block mb-0.5">Indicative range, not an IEC-defined threshold.</span>
+                <span className="text-muted-foreground">{range.label}: {range.min}–{range.max} kA is a rough ballpark for I_k&apos;&apos; at this voltage class.</span>
               </div>
             </div>
           )}
         </div>
         <div className="space-y-2 font-mono text-[12px]">
           <div className="flex items-center justify-between border-b border-white/[0.03] pb-1">
-            <span className="text-[10px] text-muted-foreground">Initial (I_k'')</span>
+            <span className="text-[10px] text-muted-foreground">Initial (I_k&apos;&apos;)</span>
             <span className={`font-bold ${color} whitespace-nowrap shrink-0 ml-2`}>{ik.toFixed(3)} kA</span>
           </div>
           <div className="flex items-center justify-between border-b border-white/[0.03] pb-1">
@@ -564,8 +571,8 @@ function TraceGroup({ id, title, summary, accent, rows, startNum, defaultOpen = 
                   {row.tooltip ? (
                     <div className="group/ref relative cursor-help">
                       <span className="text-muted-foreground">{row.ref}</span>
-                      <div className="absolute right-0 bottom-full mb-1 hidden group-hover/ref:block w-56 p-2 bg-slate-800 border border-slate-700 rounded shadow-xl z-50 text-[10px] leading-tight">
-                        <span className="text-slate-300">{row.tooltip}</span>
+                      <div className="absolute right-0 bottom-full mb-1 hidden group-hover/ref:block w-56 p-2 bg-popover border border-border rounded shadow-xl z-50 text-[10px] leading-tight">
+                        <span className="text-popover-foreground">{row.tooltip}</span>
                       </div>
                     </div>
                   ) : (
@@ -582,7 +589,7 @@ function TraceGroup({ id, title, summary, accent, rows, startNum, defaultOpen = 
 }
 
 // ─── Equation Trace Component (Phase 2 — Grouped, Tooltips, Substitutions) ───
-export function FaultEquationTrace({ results, inputs }: { results: FaultResults; inputs: FaultInput }) {
+export function FaultEquationTrace({ results }: { results: FaultResults; inputs?: FaultInput }) {
   const { trace } = results;
   if (!trace) return null;
 
@@ -970,11 +977,11 @@ function FaultDistanceChart({ inputs }: { inputs: FaultInput }) {
             <XAxis dataKey="distance" stroke="#94a3b8" fontSize={11} tickMargin={10} minTickGap={20} />
             <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(val: number | string) => `${val} kA`} />
             <Tooltip 
-              contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px', fontSize: '12px' }}
+              contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '8px', fontSize: '12px', color: '#f8fafc' }}
               itemStyle={{ fontSize: '12px', fontWeight: 'bold' }}
               labelStyle={{ color: '#94a3b8', marginBottom: '4px' }}
-              formatter={(value: any) => [`${value} kA`, undefined]}
-              labelFormatter={(label: any) => `Distance: ${label} km`}
+              formatter={(value) => [`${value ?? ""} kA`, undefined]}
+              labelFormatter={(label) => `Distance: ${label ?? ""} km`}
             />
             
             <ReferenceLine 
@@ -1065,7 +1072,7 @@ export function FaultCanvas({ inputs, results, onFeedToSCForces }: {
                   Feed to SC Forces Module
                 </div>
                 <div className="text-[11px] text-muted-foreground mt-0.5 font-mono">
-                  Initial I''<sub>k3</sub> = {(results.i3Phase * 1000).toFixed(0)} A · Peak i<sub>p</sub> = {(results.ip3Phase * 1000).toFixed(0)} A · X/R = {(results.zTotalPositive.x / Math.max(results.zTotalPositive.r, 0.0001)).toFixed(1)}
+                  Initial I&apos;&apos;<sub>k3</sub> = {(results.i3Phase * 1000).toFixed(0)} A · Peak i<sub>p</sub> = {(results.ip3Phase * 1000).toFixed(0)} A · X/R = {(results.zTotalPositive.x / Math.max(results.zTotalPositive.r, 0.0001)).toFixed(1)}
                 </div>
               </div>
               <button

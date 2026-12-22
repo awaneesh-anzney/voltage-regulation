@@ -52,10 +52,6 @@ function InputField({
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
 
-  if (!isFocused && localValue !== String(value)) {
-    setLocalValue(String(value));
-  }
-
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-1">
@@ -773,9 +769,9 @@ export function ReactorClearanceCanvas({
       {/* Near-Field Dipole Guard Banner */}
       {!result.strayField.isFarFieldValid && (
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 flex items-start gap-3">
-          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-          <div className="text-[12px] text-amber-200/90 leading-relaxed">
-            <strong className="text-amber-300">NEAR_FIELD_APPROXIMATION Guard Active:</strong>{" "}
+          <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+          <div className="text-[12px] text-amber-900 dark:text-amber-200/90 leading-relaxed">
+            <strong className="text-amber-950 dark:text-amber-300">NEAR_FIELD_APPROXIMATION Guard Active:</strong>{" "}
             Current query center radius ratio <code className="font-mono">r/D = {result.strayField.rOverD.toFixed(2)}</code> and{" "}
             <code className="font-mono">Lw/D = {result.strayField.LwOverD.toFixed(2)}</code>. Dipole loop equation requires{" "}
             <code className="font-mono">Lw &lt; 3D</code> and <code className="font-mono">r &gt; 3D</code>; treat near-field{" "}
@@ -1024,7 +1020,7 @@ export function ReactorClearanceCanvas({
                     <XAxis dataKey="surfaceDistance_m" tick={{ fontSize: 10 }} unit=" m" />
                     <YAxis tick={{ fontSize: 10 }} unit=" mT" />
                     <Tooltip
-                      contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: "11px" }}
+                      contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: "11px", color: "#f8fafc" }}
                     />
                     <Legend wrapperStyle={{ fontSize: "11px" }} />
                     <Line type="monotone" dataKey="B_rms_mT" name="Stray |B| (mT rms)" stroke="#14b8a6" strokeWidth={2} dot={false} />
@@ -1053,7 +1049,7 @@ export function ReactorClearanceCanvas({
                     <XAxis dataKey="thickness_mm" tick={{ fontSize: 10 }} unit=" mm" />
                     <YAxis tick={{ fontSize: 10 }} unit=" W" />
                     <Tooltip
-                      contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: "11px" }}
+                      contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: "11px", color: "#f8fafc" }}
                     />
                     <Legend wrapperStyle={{ fontSize: "11px" }} />
                     <Line type="monotone" dataKey="i2rLoss_W" name="I²R Loss (W)" stroke="#3b82f6" strokeWidth={1.75} />
