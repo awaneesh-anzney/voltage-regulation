@@ -698,6 +698,31 @@ export function getSelectedConductorArea(input: EarthmatInput): { area_mm2: numb
 }
 
 /**
+ * Shared Kii weighting factor helper (IEEE Std 80 Eq. 85 + legacy_compat / reproduction preservation)
+ * Ensures step8 and rodComparison always follow the identical rule for a given mode.
+ */
+export function resolveKiiFactor(params: {
+  withRods: boolean;
+  n: number;
+  standardMode?: EarthmatStandardMode;
+  reproductionMode?: boolean;
+  overrideKii?: number;
+  applyOverride?: boolean;
+}): number {
+  if (params.applyOverride !== false && params.overrideKii !== undefined) {
+    return params.overrideKii;
+  }
+  if (params.standardMode === "ieee80_2000") {
+    return params.withRods ? 1.0 : 1 / Math.pow(2 * params.n, 2 / params.n);
+  }
+  if (params.reproductionMode) {
+    return 1 / Math.pow(2 * params.n, 2 / params.n);
+  }
+  // Legacy compatibility mode (standardMode omitted): preserves pre-Phase-4 audit baselines
+  return params.withRods ? 1 / Math.pow(2 * params.n, 2 / params.n) : 1.0;
+}
+
+/**
  * Section C.1 Fault Current & HV->LV Transformer Impedance Transfer (PDF Pages 3, 8, 12)
  */
 export function computeSequenceFaultCurrent(
@@ -1323,15 +1348,14 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   const d_m = Math.max(0.001, input.d_override !== undefined ? input.d_override : d_selected_raw);
 
   const computeKmAndEm = (withRodsScenario: boolean, scenarioLR: number, scenarioRodLen: number) => {
-    let kii: number;
-    if (input.overrideKii !== undefined && withRodsScenario === (LR > 0)) {
-      kii = input.overrideKii;
-    } else if (input.reproductionMode && !input.standardMode) {
-      kii = 1 / Math.pow(2 * n, 2 / n);
-    } else {
-      // IEEE 80-2000: Kii = 1.0 WITH perimeter rods, 1/(2n)^(2/n) WITHOUT rods
-      kii = withRodsScenario ? 1.0 : 1 / Math.pow(2 * n, 2 / n);
-    }
+    const kii = resolveKiiFactor({
+      withRods: withRodsScenario,
+      n,
+      standardMode: input.standardMode,
+      reproductionMode: input.reproductionMode,
+      overrideKii: input.overrideKii,
+      applyOverride: withRodsScenario === (LR > 0),
+    });
 
     let km: number;
     if (input.reproductionMode && withRodsScenario && input.overrideKmWithRods !== undefined) {
@@ -1355,27 +1379,14 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
     return { kii, km, lm, em };
   };
 
-  // Preserve exact backward-compatible single-scenario behavior on `step8`!
-  // Wait: in legacy mode, when LR === 0, Kii was 1.0 in rigorous IEEE 80 mode (`earthmat.audit.test.ts` #2).
-  // Wait: remember PDF Page 10 & IEEE 80-2000 Eq. 85!
-  // LOOK CAREFULLY AT THIS SUBTLETY:
-  // In IEEE 80-2000 Eq. 85 / Clause 16.5:
-  //   - Kii = 1.0 for grids WITH ground rods along the perimeter (or corners + perimeter)
-  //   - Kii = 1 / (2n)^(2/n) for grids WITH NO ground rods (or few non-perimeter rods)!
-  // Remember `earthmat.audit.test.ts` line 50 tested the legacy comment where LR = 0 had `Kii = 1.0`,
-  // whereas PDF Page 4 & 10 prints the exact IEEE 80 formula (`Kii = 1` WITH ROD, `1/(2n)^(2/n)` WITHOUT ROD)!
-  // Preserving `Kii = LR > 0 ? 1/(2n)^(2/n) : 1.0` when `standardMode` is NOT set keeps `earthmat.audit.test.ts` 100% green,
-  // while `standardMode === "ieee80_2000"` uses the true PDF/IEEE 80 rule (`Kii = LR > 0 ? 1.0 : 1/(2n)^(2/n)`)!
-  let Kii: number;
-  if (input.overrideKii !== undefined) {
-    Kii = input.overrideKii;
-  } else if (useIeee80Mode) {
-    Kii = LR > 0 ? 1.0 : 1 / Math.pow(2 * n, 2 / n);
-  } else if (input.reproductionMode) {
-    Kii = 1 / Math.pow(2 * n, 2 / n);
-  } else {
-    Kii = LR > 0 ? 1 / Math.pow(2 * n, 2 / n) : 1.0;
-  }
+  const Kii = resolveKiiFactor({
+    withRods: LR > 0,
+    n,
+    standardMode: input.standardMode,
+    reproductionMode: input.reproductionMode,
+    overrideKii: input.overrideKii,
+    applyOverride: true,
+  });
 
   let Km: number;
   if (input.reproductionMode && LR > 0 && input.overrideKmWithRods !== undefined) {
@@ -1431,8 +1442,16 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   const Es_noRod = (rho * Ks * Ki * IG) / Math.max(1, Ls_noRod);
   const Ls_withRod = 0.75 * Lc + 0.85 * compLR;
   const Es_withRod = (rho * Ks * Ki * IG) / Math.max(1, Ls_withRod);
-  const Rg_noRod = input.reproductionMode && input.overrideRg ? input.overrideRg : sverakNoRods.rg;
-  const Rg_withRod = input.reproductionMode && input.overrideRg ? input.overrideRg : (LR > 0 ? Rg : sverakWithRods.rg);
+  const Rg_noRod =
+    LR === 0 && input.reproductionMode && input.overrideRg !== undefined
+      ? input.overrideRg
+      : sverakNoRods.rg;
+  const Rg_withRod =
+    LR > 0 && input.reproductionMode && input.overrideRg !== undefined
+      ? input.overrideRg
+      : LR > 0
+      ? Rg
+      : sverakWithRods.rg;
 
   const withoutRodsSummary: RodScenarioSummary = {
     label: "Without Ground Rods (Grid Only)",

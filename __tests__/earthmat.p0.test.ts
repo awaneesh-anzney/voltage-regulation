@@ -332,3 +332,34 @@ describe("P0-4: HV->LV transfer wiring, DLG X/R, unambiguous aliases, and schema
     expect(fs.lvSideVoltage_V).toBe(3450);
   });
 });
+
+describe("P0-5: Unified Kii helper across legacy_compat & rodComparison and no overrideRg leak", () => {
+  it("keeps step8 and active rodComparison row identical in both ieee80_2000 and legacy_compat modes", () => {
+    const legacyNoRods: EarthmatInput = {
+      ...getEarthmatPreset("33kv_substation", "physics"),
+      standardMode: undefined,
+      Neb: 0,
+      Leb: 0,
+    };
+    const rNo = calculateEarthmat(legacyNoRods);
+    expect(rNo.step8.Kii).toBeCloseTo(rNo.rodComparison.withoutRods.Kii, 10);
+    expect(rNo.step8.Km).toBeCloseTo(rNo.rodComparison.withoutRods.Km, 10);
+    expect(rNo.step8.Em).toBeCloseTo(rNo.rodComparison.withoutRods.Em_V, 8);
+
+    const legacyWithRods: EarthmatInput = {
+      ...legacyNoRods,
+      Neb: 40,
+      Leb: 3.0,
+    };
+    const rWith = calculateEarthmat(legacyWithRods);
+    expect(rWith.step8.Kii).toBeCloseTo(rWith.rodComparison.withRods.Kii, 10);
+    expect(rWith.step8.Km).toBeCloseTo(rWith.rodComparison.withRods.Km, 10);
+    expect(rWith.step8.Em).toBeCloseTo(rWith.rodComparison.withRods.Em_V, 8);
+  });
+
+  it("does not leak with-rods overrideRg onto withoutRods in reproduction mode", () => {
+    const repro70 = calculateEarthmat(getEarthmatPreset("ieee80_excel_70kg", "reproduction"));
+    expect(repro70.rodComparison.withRods.Rg_ohm).toBeCloseTo(0.51725, 5);
+    expect(repro70.rodComparison.withoutRods.Rg_ohm).toBeGreaterThan(repro70.rodComparison.withRods.Rg_ohm);
+  });
+});
