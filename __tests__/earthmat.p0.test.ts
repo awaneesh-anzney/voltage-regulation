@@ -156,3 +156,34 @@ describe("P0-2: Separate conductor thermal failure, configurable INCREASE_CONDUC
     expect(customRec.description).toContain("50x8 GI (Client Spec)");
   });
 });
+
+describe("P0-3: COMBINED and REDUCE_SPACING optimizations preserve existing rods and LcOverride_m", () => {
+  it("never shrinks Neb below existing rod count or wipes manual LcOverride_m", () => {
+    const base = getEarthmatPreset("220kv_substation", "physics");
+    const irregularFailingInput: EarthmatInput = {
+      ...base,
+      L: 120,
+      B: 90,
+      D: 8,
+      rho: 800,
+      Neb: 48,
+      Leb: 4.0,
+      areaOverride_m2: 9500,
+      LcOverride_m: 3100,
+    };
+
+    const res = calculateEarthmat(irregularFailingInput);
+    expect(res.verdict.overallSafe).toBe(false);
+
+    const spacing = res.recommendations!.find((r) => r.type === "REDUCE_SPACING")!;
+    const combined = res.recommendations!.find((r) => r.type === "COMBINED")!;
+
+    expect(combined.parameters.Neb).toBeGreaterThanOrEqual(48);
+    expect(combined.parameters.Leb).toBeGreaterThanOrEqual(4.0);
+    expect("LcOverride_m" in combined.parameters ? combined.parameters.LcOverride_m : irregularFailingInput.LcOverride_m).toBe(3100);
+    expect("LcOverride_m" in spacing.parameters ? spacing.parameters.LcOverride_m : irregularFailingInput.LcOverride_m).toBe(3100);
+
+    // Ensure recommended option does not increase Rg vs current config
+    expect(combined.result.Rg).toBeLessThanOrEqual(res.step5.Rg);
+  });
+});

@@ -1560,11 +1560,13 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
     }
 
     if (!activeTouchSafe || !activeStepSafe) {
+      const optLeb = input.Leb > 0 ? input.Leb : 3.0;
+      const rodsOptNeb = Math.max(input.Neb ?? 0, recommendedPerimeterRods, 40);
       const rods40Input: EarthmatInput = {
         ...input,
         bodyWeight: activeBodyWeight,
-        Neb: Math.max(40, recommendedPerimeterRods),
-        Leb: 3.0,
+        Neb: rodsOptNeb,
+        Leb: optLeb,
         skipOptimization: true,
         reproductionMode: false,
         overrideRg: undefined,
@@ -1576,8 +1578,8 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       const rods40Result = calculateEarthmat(rods40Input);
       recommendations.push({
         type: "ADD_RODS",
-        description: `Install ${rods40Input.Neb} ground rods of 3.0 m length around perimeter`,
-        parameters: { Neb: rods40Input.Neb, Leb: 3.0 },
+        description: `Install ${rods40Input.Neb} ground rods of ${optLeb.toFixed(1)} m length around perimeter`,
+        parameters: { Neb: rods40Input.Neb, Leb: optLeb },
         result: {
           Rg: rods40Result.step5.Rg,
           Em: rods40Result.step8.Em,
@@ -1590,11 +1592,12 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
         },
       });
 
+      const reducedD = Math.min(5.0, D * 0.7);
       const d5Input: EarthmatInput = {
         ...input,
         bodyWeight: activeBodyWeight,
-        D: Math.min(5.0, D * 0.7),
-        LcOverride_m: undefined,
+        D: reducedD,
+        LcOverride_m: input.LcOverride_m,
         skipOptimization: true,
         reproductionMode: false,
         overrideRg: undefined,
@@ -1606,8 +1609,11 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       const d5Result = calculateEarthmat(d5Input);
       recommendations.push({
         type: "REDUCE_SPACING",
-        description: `Reduce grid mesh spacing from ${input.D} m to ${d5Input.D.toFixed(1)} m`,
-        parameters: { D: d5Input.D, LcOverride_m: undefined },
+        description: `Reduce grid mesh spacing from ${input.D} m to ${reducedD.toFixed(1)} m`,
+        parameters: {
+          D: reducedD,
+          ...(input.LcOverride_m !== undefined ? { LcOverride_m: input.LcOverride_m } : {}),
+        },
         result: {
           Rg: d5Result.step5.Rg,
           Em: d5Result.step8.Em,
@@ -1620,13 +1626,14 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
         },
       });
 
+      const combinedNeb = Math.max(input.Neb ?? 0, recommendedPerimeterRods, 20);
       const combinedInput: EarthmatInput = {
         ...input,
         bodyWeight: activeBodyWeight,
-        D: Math.min(5.0, D * 0.7),
-        LcOverride_m: undefined,
-        Neb: 20,
-        Leb: 3.0,
+        D: reducedD,
+        LcOverride_m: input.LcOverride_m,
+        Neb: combinedNeb,
+        Leb: optLeb,
         skipOptimization: true,
         reproductionMode: false,
         overrideRg: undefined,
@@ -1638,8 +1645,13 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       const combinedResult = calculateEarthmat(combinedInput);
       recommendations.push({
         type: "COMBINED",
-        description: `Combined optimization: D = ${combinedInput.D.toFixed(1)} m mesh spacing + 20 ground rods of 3.0 m`,
-        parameters: { D: combinedInput.D, LcOverride_m: undefined, Neb: 20, Leb: 3.0 },
+        description: `Combined optimization: D = ${reducedD.toFixed(1)} m mesh spacing + ${combinedNeb} ground rods of ${optLeb.toFixed(1)} m`,
+        parameters: {
+          D: reducedD,
+          ...(input.LcOverride_m !== undefined ? { LcOverride_m: input.LcOverride_m } : {}),
+          Neb: combinedNeb,
+          Leb: optLeb,
+        },
         result: {
           Rg: combinedResult.step5.Rg,
           Em: combinedResult.step8.Em,
