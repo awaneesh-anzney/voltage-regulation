@@ -386,7 +386,7 @@ export function buildHomeDashboardRollup(bundle: HomeSummaryInputBundle): HomeDa
       case "earthmat": {
         const r = bundle.earthmatResults;
         const bodyWeight = r.verdict.bodyWeight ?? (r.inputs.bodyWeight === 50 ? 50 : 70);
-        const isSafe = r.verdict.overallSafe ?? (bodyWeight === 50 ? r.verdict.overallSafe50 : r.verdict.overallSafe70);
+        const isSafe = !r.verdict.hasFatalErrors && (r.verdict.overallSafe ?? (bodyWeight === 50 ? r.verdict.overallSafe50 : r.verdict.overallSafe70));
         const activeTouchLimit = bodyWeight === 50 ? r.step3.Etouch50 : r.step3.Etouch70;
         const status: ModuleHealthStatus = !isSafe
           ? "FAIL"
@@ -396,14 +396,16 @@ export function buildHomeDashboardRollup(bundle: HomeSummaryInputBundle): HomeDa
         return {
           ...base,
           status,
-          headline: `Rg ${r.step5.Rg.toFixed(3)} Ω · Em ${r.step8.Em.toFixed(0)} V`,
+          headline: r.verdict.hasFatalErrors
+            ? `INVALID (n = ${r.step8.n.toFixed(2)}) · Check Geometry`
+            : `Rg ${r.step5.Rg.toFixed(3)} Ω · Em ${r.step8.Em.toFixed(0)} V`,
           subline: `${bodyWeight}kg Touch lim ${activeTouchLimit.toFixed(0)} V · ${r.inputs.Vs} kV`,
           runtimeVerification: r.worstCaseVerification,
           isReproMode: Boolean(r.inputs.reproductionMode),
           reportKey: "earthmat",
           alertMessage:
             status === "FAIL"
-              ? r.verdict.reasons[0] || `Earthmat thermal/potential check failed (${r.verdict.summaryStatus}).`
+              ? r.verdict.fatalErrors[0] || r.verdict.reasons[0] || `Earthmat thermal/potential check failed (${r.verdict.summaryStatus}).`
               : status === "WARN"
               ? r.verdict.warnings[0]
               : undefined,

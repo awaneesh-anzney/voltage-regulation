@@ -422,6 +422,21 @@ export function EarthmatCanvas({
         />
       </div>
 
+      {/* Fatal Validation Errors Banner (P2 Non-Throwing Guard) */}
+      {verdict.hasFatalErrors && (
+        <div className="bg-red-500/15 border border-red-500/40 rounded-xl p-4 space-y-1.5">
+          <div className="flex items-center gap-2 text-red-400 font-bold text-[13px]">
+            <XCircle className="w-4 h-4 shrink-0" />
+            <span>FATAL Validation Guard — Results Cannot Be Certified ({verdict.summaryStatus})</span>
+          </div>
+          {verdict.fatalErrors.map((err, i) => (
+            <div key={i} className="text-[11.5px] text-red-300 pl-6">
+              • {err}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Warnings Strip */}
       {verdict.warnings.length > 0 && (
         <div className="bg-amber-500/8 border border-amber-500/25 rounded-xl p-3.5 space-y-1">
@@ -580,6 +595,14 @@ export function EarthmatCanvas({
                 <div className="flex justify-between py-1 border-b border-border/60">
                   <span className="text-muted-foreground">Ground Potential Rise (GPR):</span>
                   <span className="text-foreground font-bold">{results.step7.GPR.toFixed(2)} V</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-border/60">
+                  <span className="text-muted-foreground">GPR vs Etouch{weightKg} Screening:</span>
+                  <span className={`font-bold ${(weightKg === 50 ? results.step7.isGprBelowEtouch50 : results.step7.isGprBelowEtouch70) ? "text-emerald-400" : "text-amber-400"}`}>
+                    {(weightKg === 50 ? results.step7.isGprBelowEtouch50 : results.step7.isGprBelowEtouch70)
+                      ? "SAFE (GPR < Etouch)"
+                      : "CAUTION: Check Transferred Potentials"}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-border/60">
                   <span className="text-muted-foreground">Base Fault Current (3I0):</span>

@@ -623,6 +623,12 @@ export interface RodScenarioSummary {
   stepSafe70: boolean;
 }
 
+export interface EarthmatValidationIssue {
+  severity: "FATAL" | "WARNING";
+  field: string;
+  message: string;
+}
+
 export interface SafetyVerdict {
   bodyWeight: 50 | 70;
   conductorSafe: boolean;
@@ -639,7 +645,10 @@ export interface SafetyVerdict {
   stepMargin70: number;
   touchMargin: number;
   stepMargin: number;
-  summaryStatus: "SAFE" | "NOT_SAFE";
+  hasFatalErrors: boolean;
+  fatalErrors: string[];
+  validationIssues: EarthmatValidationIssue[];
+  summaryStatus: "SAFE" | "NOT_SAFE" | "INVALID";
   reasons: string[];
   warnings: string[];
 }
@@ -1140,6 +1149,17 @@ export function getEarthmatPreset(
 
 export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   const warnings: string[] = [];
+  const fatalErrors: string[] = [];
+  const validationIssues: EarthmatValidationIssue[] = [];
+  const addIssue = (severity: "FATAL" | "WARNING", field: string, message: string) => {
+    validationIssues.push({ severity, field, message });
+    if (severity === "FATAL") {
+      fatalErrors.push(message);
+    } else {
+      warnings.push(message);
+    }
+  };
+
   const reasons: string[] = [];
   const activeClauses = new Set<EarthmatClauseId>([
     EARTHMAT_REGISTRY.earthmatMaterialTable1,
@@ -1156,6 +1176,27 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   const useIeee80Mode = input.standardMode === "ieee80_2000";
   const db = useIeee80Mode ? IEEE80_MATERIAL_DB : MATERIAL_DB;
   const mat = db[input.materialKey] || db.CCS_30;
+
+  // --- Non-throwing FATAL checks on raw non-positive domain inputs ---
+  const nonPositiveFields: Array<[string, number | undefined]> = [
+    ["L", input.L],
+    ["B", input.B],
+    ["D", input.D],
+    ["h", input.h],
+    ["rho", input.rho],
+    ["tc", input.tc],
+    ["ts", input.ts],
+    ["tf", input.tf],
+  ];
+  for (const [field, val] of nonPositiveFields) {
+    if (!Number.isFinite(val) || (val ?? 0) <= 0) {
+      addIssue(
+        "FATAL",
+        field,
+        `Input '${field}' (${val}) must be positive and finite; grid output cannot be certified safe.`
+      );
+    }
+  }
 
   // --- Sanitize inputs against invalid numbers / division by zero ---
   const L = Math.max(1.0, input.L || 70);
@@ -1233,23 +1274,44 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
 
   // --- Input Validations & Integrity Checks ---
   if (input.Neb > 0 && input.Leb === 0) {
-    warnings.push(
+    addIssue(
+      "WARNING",
+      "Leb",
       `Rod count is ${input.Neb} but length Leb is 0 m. Ground rods have zero electrical contribution (LR = 0 m).`
     );
   }
   if (input.materialKey === "ZINC_COATED_STEEL" && effectiveTm_C > 500) {
-    warnings.push("Zinc-coated steel Tm should not exceed 419°C (zinc melting point).");
+    addIssue("WARNING", "materialKey", "Zinc-coated steel Tm should not exceed 419°C (zinc melting point).");
   }
   if (jointTypeUsed === "material_default" && effectiveTm_C > 1083) {
-    warnings.push(
+    addIssue(
+      "WARNING",
+      "jointType",
       `${mat.name} uses Table-1 melting temperature (${effectiveTm_C}°C); confirm joint type/limit with client or select a joint cap.`
     );
   }
   if (Hs === 0) {
-    warnings.push("Surface crushed rock thickness Hs is 0. Surface resistivity equals soil resistivity (Cs = 1.0).");
+    addIssue("WARNING", "Hs", "Surface crushed rock thickness Hs is 0. Surface resistivity equals soil resistivity (Cs = 1.0).");
+  } else if (Hs > 0 && Hs < 0.08) {
+    addIssue(
+      "WARNING",
+      "Hs",
+      `Surface rock layer thickness Hs = ${Hs.toFixed(3)} m is thin (< 0.08 m); avoid taking full Cs surface derating credit.`
+    );
+  }
+  if (h < 0.25 || h > 2.5) {
+    addIssue(
+      "WARNING",
+      "h",
+      `Burial depth h = ${h.toFixed(2)} m lies outside IEEE 80 empirical Km/Ks range (0.25 m to 2.50 m).`
+    );
   }
   if (input.Ta >= effectiveTm_C) {
-    warnings.push(`Ambient temperature (${input.Ta}°C) meets/exceeds conductor limit Tm (${effectiveTm_C}°C); select higher-temperature material or joint.`);
+    addIssue(
+      "WARNING",
+      "Ta",
+      `Ambient temperature (${input.Ta}°C) meets/exceeds conductor limit Tm (${effectiveTm_C}°C); select higher-temperature material or joint.`
+    );
   }
 
   // --- STEP 2: Conductor Sizing ---
@@ -1275,7 +1337,9 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   const d_selected_mm = d_selected_raw * 1000;
 
   if (!isConductorSafe) {
-    warnings.push(
+    addIssue(
+      "WARNING",
+      "conductorShape",
       `Selected conductor effective area (${effectiveArea_mm2.toFixed(1)} mm²) is less than required (${A_req_mm2.toFixed(1)} mm²). Conductor thermal sizing FAILS.`
     );
   }
@@ -1358,7 +1422,14 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   const isBelowTarget = Rg <= 1.0;
 
   if (!isBelowTarget) {
-    warnings.push(`Grid resistance (${Rg.toFixed(3)} Ω) exceeds 1.0 Ω substation target guideline.`);
+    addIssue("WARNING", "Rg", `Grid resistance (${Rg.toFixed(3)} Ω) exceeds 1.0 Ω substation target guideline.`);
+  }
+  if (input.Neb > 1 && input.Leb > 0 && Lp / input.Neb < input.Leb) {
+    addIssue(
+      "WARNING",
+      "Neb",
+      `Average perimeter rod spacing (${(Lp / input.Neb).toFixed(2)} m) is below rod length Leb (${input.Leb.toFixed(2)} m); mutual screening reduces incremental rod effectiveness.`
+    );
   }
 
   // --- STEP 6: Maximum Grid Current (IG) ---
@@ -1396,6 +1467,15 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   const GPR = IG * Rg;
   const isGprBelowEtouch50 = GPR < Etouch50;
   const isGprBelowEtouch70 = GPR < Etouch70;
+  const activeBodyWeight: 50 | 70 = input.bodyWeight === 50 ? 50 : 70;
+  const activeEtouchForGpr = activeBodyWeight === 50 ? Etouch50 : Etouch70;
+  if (IG > 0 && GPR >= activeEtouchForGpr) {
+    addIssue(
+      "WARNING",
+      "GPR",
+      `GPR (${GPR.toFixed(0)} V) >= tolerable touch limit Etouch${activeBodyWeight} (${activeEtouchForGpr.toFixed(0)} V); evaluate transferred potentials on outgoing cables/fences.`
+    );
+  }
 
   // --- STEP 8: Mesh & Step Potentials (Full na, nb, nc, nd + With/Without Rod Comparison) ---
   const na = (2 * Lc) / Lp;
@@ -1403,7 +1483,21 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   const rectRatio = rectArea / A_area;
   const nc = Math.abs(rectRatio - 1) < 1e-6 ? 1.0 : Math.pow(rectRatio, (0.7 * A_area) / rectArea);
   const nd = Dm / diag;
-  const n = Math.max(1.0, na * nb * nc * nd);
+  const rawN = na * nb * nc * nd;
+  if (!Number.isFinite(rawN) || rawN < 2) {
+    addIssue(
+      "FATAL",
+      "D / Lc",
+      `Effective geometric conductor count n = ${Number.isFinite(rawN) ? rawN.toFixed(2) : "NaN"} < 2; IEEE 80 Eq. 92 step factor (1 - 0.5^(n-2)) becomes negative/invalid. Reduce mesh spacing D or add parallel grid conductors.`
+    );
+  } else if (rawN > 25) {
+    addIssue(
+      "WARNING",
+      "D",
+      `Effective parallel conductor count n = ${rawN.toFixed(2)} > 25 exceeds IEEE 80 empirical Km/Ks correlation bounds; verify mesh/step voltage with FEM.`
+    );
+  }
+  const n = Math.max(1.0, Number.isFinite(rawN) ? rawN : 1.0);
 
   const Ki = 0.644 + 0.148 * n;
   const Kh = Math.sqrt(1 + h / 1.0);
@@ -1467,8 +1561,10 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
     const ln2 = Math.log(Math.max(0.0001, 8 / (Math.PI * (2 * n - 1))));
     const rawKm = (1 / (2 * Math.PI)) * (ln1 + (Kii / Kh) * ln2);
     if (rawKm <= 0) {
-      warnings.push(
-        `Computed mesh factor Km (${rawKm.toFixed(4)}) <= 0: grid D=${D} m, h=${h} m, n=${n.toFixed(1)} fall outside IEEE 80 Eq. 81 empirical range; verify with FEM.`
+      addIssue(
+        "WARNING",
+        "Km",
+        `Computed mesh factor Km (${rawKm.toFixed(4)}) <= 0: grid D=${D} m, h=${h} m, n=${n.toFixed(1)} fall outside IEEE 80 empirical range; verify with FEM.`
       );
       Km = 0.005;
     } else {
@@ -1478,7 +1574,7 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
 
   const termKs1 = 1 / (2 * h);
   const termKs2 = 1 / (D + h);
-  const termKs3 = (1 / D) * (1 - Math.pow(0.5, n - 2));
+  const termKs3 = (1 / D) * Math.max(0, 1 - Math.pow(0.5, Math.max(2, n) - 2));
   let Ks = Math.max(0.001, (1 / Math.PI) * (termKs1 + termKs2 + termKs3));
   if (input.overrideKs !== undefined) {
     Ks = input.overrideKs;
@@ -1550,11 +1646,11 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
   };
 
   // --- STEP 9: Safety Verdict (driven by active bodyWeight: 50 kg or 70 kg) ---
-  const activeBodyWeight: 50 | 70 = input.bodyWeight === 50 ? 50 : 70;
-  const touchSafe50 = Em <= Etouch50;
-  const touchSafe70 = Em <= Etouch70;
-  const stepSafe50 = Es <= Estep50;
-  const stepSafe70 = Es <= Estep70;
+  const hasFatalErrors = fatalErrors.length > 0;
+  const touchSafe50 = !hasFatalErrors && Em <= Etouch50;
+  const touchSafe70 = !hasFatalErrors && Em <= Etouch70;
+  const stepSafe50 = !hasFatalErrors && Es <= Estep50;
+  const stepSafe70 = !hasFatalErrors && Es <= Estep70;
   const overallSafe50 = touchSafe50 && stepSafe50 && isConductorSafe;
   const overallSafe70 = touchSafe70 && stepSafe70 && isConductorSafe;
   const overallSafe = activeBodyWeight === 50 ? overallSafe50 : overallSafe70;
@@ -2027,7 +2123,10 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       stepMargin70,
       touchMargin,
       stepMargin,
-      summaryStatus: overallSafe ? "SAFE" : "NOT_SAFE",
+      hasFatalErrors,
+      fatalErrors,
+      validationIssues,
+      summaryStatus: hasFatalErrors ? "INVALID" : overallSafe ? "SAFE" : "NOT_SAFE",
       reasons,
       warnings,
     },
