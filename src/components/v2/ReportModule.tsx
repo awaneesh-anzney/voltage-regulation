@@ -10,6 +10,7 @@ import type { AirClearancesUnifiedResult } from "@/lib/airClearancesEngine";
 import type { LightningUnifiedResult } from "@/lib/lightningProtectionEngine";
 import type { ReactorClearanceResult } from "@/lib/reactorClearanceEngine";
 import type { EarthmatResult } from "@/lib/earthmatEngine";
+import { evaluateEarthmatFaultLinkStatus } from "@/lib/earthmatFaultLink";
 import { EarthmatReportTemplate } from "@/components/v2/reports/EarthmatReportTemplate";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
@@ -117,6 +118,15 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
     }
   };
 
+  const earthmatFaultLinkStatus = earthmatResults
+    ? evaluateEarthmatFaultLinkStatus({
+        link: project.earthmatFaultLink,
+        faultResults,
+        faultVoltageKv: project.faultInputs.voltageKv,
+        earthmatInputs: project.earthmatInputs ?? earthmatResults.inputs,
+      })
+    : undefined;
+
   const handleExportEarthmatExcel = async () => {
     if (!earthmatResults) {
       alert("No Earthmat Design results available to export.");
@@ -125,7 +135,10 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
     setIsExportingEarthmatExcel(true);
     try {
       const { downloadEarthmatExcel } = await import("@/lib/export/earthmatExcelExport");
-      await downloadEarthmatExcel(earthmatResults, { projectName: project.projectName });
+      await downloadEarthmatExcel(earthmatResults, {
+        projectName: project.projectName,
+        faultLinkStatus: earthmatFaultLinkStatus,
+      });
     } catch (err) {
       console.error("Failed to export Earthmat Excel workbook:", err);
       alert("Failed to generate Excel workbook (.xlsx). Please check console details.");
@@ -157,6 +170,7 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
       <EarthmatReportTemplate
         results={earthmatResults}
         projectName={project.projectName}
+        faultLinkStatus={earthmatFaultLinkStatus}
         onBack={() => setActiveReport("dashboard")}
       />
     );

@@ -15,6 +15,7 @@ export interface ReportDocumentMeta {
   worstCaseVerification: VerificationTag;
   overallVerdictLabel: string;
   overallVerdictTone: "pass" | "fail" | "invalid";
+  faultLinkLabel?: string;
 }
 
 export interface ReportInputRow {

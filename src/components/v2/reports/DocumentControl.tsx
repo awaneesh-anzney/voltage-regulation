@@ -82,6 +82,14 @@ export function DocumentControl({
               {meta.checkedBy} / {meta.approvedBy}
             </td>
           </tr>
+          {meta.faultLinkLabel && (
+            <tr>
+              <th>Fault Link Status</th>
+              <td colSpan={3} className="font-mono text-[10px]">
+                {meta.faultLinkLabel}
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

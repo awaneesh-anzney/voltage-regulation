@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import type { EarthmatResult } from "@/lib/earthmatEngine";
+import type { EarthmatFaultLinkStatus } from "@/lib/earthmatFaultLink";
 import { buildEarthmatReportData } from "./earthmatReportData";
 import { DocumentControl } from "./DocumentControl";
 import { DraftDisclaimerFooter, DraftDisclaimerHeader } from "./DraftDisclaimer";
@@ -148,10 +149,12 @@ function EarthmatPrintGridSvg({ results }: { results: EarthmatResult }) {
 export function EarthmatReportTemplate({
   results,
   projectName,
+  faultLinkStatus,
   onBack,
 }: {
   results: EarthmatResult;
   projectName?: string;
+  faultLinkStatus?: EarthmatFaultLinkStatus;
   onBack: () => void;
 }) {
   const [showMetaEditor, setShowMetaEditor] = useState(false);
@@ -174,6 +177,7 @@ export function EarthmatReportTemplate({
         preparedBy,
         checkedBy,
         approvedBy,
+        faultLinkStatus,
       });
     } catch (err) {
       console.error("Failed to export Earthmat Excel workbook:", err);
@@ -192,8 +196,9 @@ export function EarthmatReportTemplate({
         preparedBy,
         checkedBy,
         approvedBy,
+        faultLinkStatus,
       }),
-    [results, docProject, docNumber, revision, preparedBy, checkedBy, approvedBy]
+    [results, docProject, docNumber, revision, preparedBy, checkedBy, approvedBy, faultLinkStatus]
   );
 
   return (

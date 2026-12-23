@@ -119,6 +119,32 @@ describe("Phase 5 — Home Command Center Rollup Engine Audit", () => {
     expect(earthRepro.runtimeVerification).toBe("APPROXIMATE");
   });
 
+  it("propagates Fault-to-Earthmat Linked and Stale statuses and active link counts in Home rollup", () => {
+    const base = createDefaultBundle();
+    const safeEarthmat = calculateEarthmat(getEarthmatPreset("ieee80_excel_70kg", "physics"));
+    const linkedRollup = buildHomeDashboardRollup({
+      ...base,
+      earthmatResults: safeEarthmat,
+      hasLinkedEarthmatFault: true,
+      isStaleEarthmatFault: false,
+    });
+    const earthLinked = linkedRollup.summaries.find((s) => s.id === "earthmat")!;
+    expect(earthLinked.linkStatus).toBe("LINKED");
+    expect(earthLinked.linkLabel).toContain("3I0, X/R");
+    expect(linkedRollup.counts.linkedActive).toBe(1);
+
+    const staleRollup = buildHomeDashboardRollup({
+      ...base,
+      earthmatResults: safeEarthmat,
+      hasLinkedEarthmatFault: true,
+      isStaleEarthmatFault: true,
+    });
+    const earthStale = staleRollup.summaries.find((s) => s.id === "earthmat")!;
+    expect(earthStale.linkStatus).toBe("STALE");
+    expect(earthStale.status).toBe("WARN");
+    expect(staleRollup.alerts.some((a) => a.moduleId === "earthmat")).toBe(true);
+  });
+
   it("flags live failures, stale upstream links, and updates counts after running baseline Fault + Load Flow", () => {
     const base = createDefaultBundle();
     const faultResults = calculateFaults(base.faultInputs);

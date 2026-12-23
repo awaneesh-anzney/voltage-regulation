@@ -207,8 +207,10 @@ export interface HomeSummaryInputBundle {
   earthmatResults: EarthmatResult;
   hasLinkedFault: boolean;
   hasLinkedSag: boolean;
+  hasLinkedEarthmatFault?: boolean;
   isStaleFault?: boolean;
   isStaleSag?: boolean;
+  isStaleEarthmatFault?: boolean;
 }
 
 export function buildHomeDashboardRollup(bundle: HomeSummaryInputBundle): HomeDashboardRollup {
@@ -254,12 +256,26 @@ export function buildHomeDashboardRollup(bundle: HomeSummaryInputBundle): HomeDa
           subline: `SLG ${res.iLineToGround.toFixed(2)} kA · ${bundle.faultInputs.voltageKv} kV`,
           runtimeVerification: deriveWorstCaseVerification(res.clauseReferences.map((c) => c.verification)),
           isReproMode: false,
-          linkStatus: bundle.isStaleFault ? "STALE" : bundle.hasLinkedFault ? "LINKED" : undefined,
-          linkLabel: bundle.isStaleFault
-            ? "Downstream SC stale"
-            : bundle.hasLinkedFault
-            ? "Linked → SC / CT / Prot"
-            : undefined,
+          linkStatus:
+            bundle.isStaleFault || bundle.isStaleEarthmatFault
+              ? "STALE"
+              : bundle.hasLinkedFault || bundle.hasLinkedEarthmatFault
+              ? "LINKED"
+              : undefined,
+          linkLabel:
+            bundle.isStaleFault && bundle.isStaleEarthmatFault
+              ? "Downstream SC & Earthmat stale"
+              : bundle.isStaleFault
+              ? "Downstream SC stale"
+              : bundle.isStaleEarthmatFault
+              ? "Downstream Earthmat stale"
+              : bundle.hasLinkedFault && bundle.hasLinkedEarthmatFault
+              ? "Linked → SC / CT / Prot / Earthmat"
+              : bundle.hasLinkedEarthmatFault
+              ? "Linked → Earthmat (3I0, X/R)"
+              : bundle.hasLinkedFault
+              ? "Linked → SC / CT / Prot"
+              : undefined,
           reportKey: "fault",
         };
       }
@@ -388,9 +404,10 @@ export function buildHomeDashboardRollup(bundle: HomeSummaryInputBundle): HomeDa
         const bodyWeight = r.verdict.bodyWeight ?? (r.inputs.bodyWeight === 50 ? 50 : 70);
         const isSafe = !r.verdict.hasFatalErrors && (r.verdict.overallSafe ?? (bodyWeight === 50 ? r.verdict.overallSafe50 : r.verdict.overallSafe70));
         const activeTouchLimit = bodyWeight === 50 ? r.step3.Etouch50 : r.step3.Etouch70;
+        const isStaleEm = Boolean(bundle.isStaleEarthmatFault);
         const status: ModuleHealthStatus = !isSafe
           ? "FAIL"
-          : r.verdict.warnings.length > 0
+          : r.verdict.warnings.length > 0 || isStaleEm
           ? "WARN"
           : "PASS";
         return {
@@ -402,10 +419,18 @@ export function buildHomeDashboardRollup(bundle: HomeSummaryInputBundle): HomeDa
           subline: `${bodyWeight}kg Touch lim ${activeTouchLimit.toFixed(0)} V · ${r.inputs.Vs} kV`,
           runtimeVerification: r.worstCaseVerification,
           isReproMode: Boolean(r.inputs.reproductionMode),
+          linkStatus: isStaleEm ? "STALE" : bundle.hasLinkedEarthmatFault ? "LINKED" : undefined,
+          linkLabel: isStaleEm
+            ? "Upstream Fault stale"
+            : bundle.hasLinkedEarthmatFault
+            ? "Linked ← Fault (3I0, X/R)"
+            : undefined,
           reportKey: "earthmat",
           alertMessage:
             status === "FAIL"
               ? r.verdict.fatalErrors[0] || r.verdict.reasons[0] || `Earthmat thermal/potential check failed (${r.verdict.summaryStatus}).`
+              : isStaleEm
+              ? "Upstream Fault Analysis changed since last Earthmat sync (3I0 / X/R). Re-sync in Earthmat."
               : status === "WARN"
               ? r.verdict.warnings[0]
               : undefined,
@@ -602,7 +627,10 @@ export function buildHomeDashboardRollup(bundle: HomeSummaryInputBundle): HomeDa
     verifiedRuntime: summaries.filter((s) => s.runtimeVerification === "VERIFIED").length,
     analyticalRuntime: summaries.filter((s) => s.runtimeVerification === "ANALYTICAL_DERIVATION").length,
     approximateRuntime: summaries.filter((s) => s.runtimeVerification === "APPROXIMATE").length,
-    linkedActive: (bundle.hasLinkedFault ? 1 : 0) + (bundle.hasLinkedSag ? 1 : 0),
+    linkedActive:
+      (bundle.hasLinkedFault ? 1 : 0) +
+      (bundle.hasLinkedSag ? 1 : 0) +
+      (bundle.hasLinkedEarthmatFault ? 1 : 0),
     printableReports: summaries.filter((s) => Boolean(s.reportKey)).length,
   };
 

@@ -4,7 +4,8 @@ import { useState, useMemo } from "react";
 import {
   Settings2, AlertTriangle, CheckCircle2, XCircle,
   Layers, Compass, Activity, Sparkles, Check, RotateCcw,
-  HelpCircle, ShieldCheck, Zap, FileText, GitCompareArrows, FileSpreadsheet
+  HelpCircle, ShieldCheck, Zap, FileText, GitCompareArrows, FileSpreadsheet,
+  Link2, RefreshCw
 } from "lucide-react";
 import {
   calculateEarthmat,
@@ -22,6 +23,8 @@ import {
 } from "@/lib/earthmatEngine";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
+import { StaleWarning } from "@/components/v2/TrustWidgets";
+import type { EarthmatFaultLinkStatus } from "@/lib/earthmatFaultLink";
 
 export function getDefaultEarthmatInputs(): EarthmatInput {
   return getEarthmatPreset("33kv_substation", "physics");
@@ -29,7 +32,7 @@ export function getDefaultEarthmatInputs(): EarthmatInput {
 
 // ─── Shared Focus-Managed Number Input ───
 function InputField({
-  label, value, unit, onChange, step = 1, min, max, tooltip, disabled = false, badge
+  label, value, unit, onChange, step = 1, min, max, tooltip, disabled = false, badge, linkedSourceBadge, onUnlink
 }: {
   label: string;
   value: number;
@@ -41,6 +44,8 @@ function InputField({
   tooltip?: string;
   disabled?: boolean;
   badge?: string;
+  linkedSourceBadge?: string;
+  onUnlink?: () => void;
 }) {
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
@@ -88,6 +93,23 @@ function InputField({
         />
         {unit && <span className="text-[10px] font-semibold text-muted-foreground px-1.5 py-1 bg-accent/50 rounded border border-border/40 shrink-0">{unit}</span>}
       </div>
+      {linkedSourceBadge && (
+        <div className="flex items-center justify-between gap-1.5 pt-0.5">
+          <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-teal-400 bg-teal-500/10 border border-teal-500/25 rounded px-1.5 py-0.5 truncate">
+            <Link2 className="w-2.5 h-2.5 shrink-0" />
+            <span className="truncate">{linkedSourceBadge}</span>
+          </span>
+          {onUnlink && (
+            <button
+              type="button"
+              onClick={onUnlink}
+              className="text-[9.5px] font-bold text-muted-foreground hover:text-foreground underline underline-offset-2 shrink-0 cursor-pointer"
+            >
+              Unlink
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -314,11 +336,23 @@ function Earthmat2DVisualizer({
 export function EarthmatCanvas({
   inputs,
   projectName,
+  faultLinkStatus,
+  staleFaultDismissed,
+  onLinkFromFault,
+  onUnlinkFault,
+  onResyncFault,
+  onDismissStaleFault,
   onUpdate,
   onApplyOptimization
 }: {
   inputs: EarthmatInput;
   projectName?: string;
+  faultLinkStatus?: EarthmatFaultLinkStatus;
+  staleFaultDismissed?: boolean;
+  onLinkFromFault?: () => void;
+  onUnlinkFault?: () => void;
+  onResyncFault?: () => void;
+  onDismissStaleFault?: () => void;
   onUpdate?: (partial: Partial<EarthmatInput>) => void;
   onApplyOptimization?: (partial: Partial<EarthmatInput>) => void;
 }) {
@@ -335,7 +369,7 @@ export function EarthmatCanvas({
     setIsExportingExcel(true);
     try {
       const { downloadEarthmatExcel } = await import("@/lib/export/earthmatExcelExport");
-      await downloadEarthmatExcel(results, { projectName });
+      await downloadEarthmatExcel(results, { projectName, faultLinkStatus });
     } catch (err) {
       console.error("Failed to export Earthmat Excel workbook:", err);
       alert("Failed to generate Excel workbook (.xlsx). Please check console details.");
@@ -406,6 +440,84 @@ export function EarthmatCanvas({
           </button>
         </div>
       </div>
+
+      {/* Upstream Fault Stale Warning Banner */}
+      {faultLinkStatus?.isStale && faultLinkStatus.staleMessage && !staleFaultDismissed && onResyncFault && onDismissStaleFault && (
+        <StaleWarning
+          message={faultLinkStatus.staleMessage}
+          actionLabel="Re-sync"
+          onRecalculate={onResyncFault}
+          onDismiss={onDismissStaleFault}
+        />
+      )}
+
+      {/* Fault Analysis Auto-Link Status Bar (3I0 & SLG X/R only; Sf strictly manual) */}
+      {(faultLinkStatus?.isLinked || faultLinkStatus?.latestValues) && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border text-[11.5px] ${
+            faultLinkStatus.isStale
+              ? "bg-amber-500/8 border-amber-500/30"
+              : faultLinkStatus.isLinked
+              ? "bg-teal-500/8 border-teal-500/30"
+              : "bg-card border-border"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Link2 className={`w-3.5 h-3.5 ${faultLinkStatus.isLinked ? "text-teal-400" : "text-muted-foreground"}`} />
+            {faultLinkStatus.isLinked ? (
+              <>
+                <span className="font-bold text-teal-400">Linked from Fault Analysis</span>
+                <span className="text-muted-foreground font-mono">
+                  3I0 = {(inputs.I_3I0 ?? inputs.IF).toFixed(3)} kA · SLG X/R = {(inputs.X_over_R ?? 15).toFixed(2)} · S_f = {inputs.Sf.toFixed(2)} (Manual)
+                </span>
+                {faultLinkStatus.voltageMismatchNote && (
+                  <span className="text-amber-400 font-semibold">{faultLinkStatus.voltageMismatchNote}</span>
+                )}
+              </>
+            ) : (
+              <span className="text-muted-foreground font-mono">
+                Fault Analysis available: 3I0 = {faultLinkStatus.latestValues!.i3I0_kA.toFixed(3)} kA · SLG X/R = {faultLinkStatus.latestValues!.xr_slg.toFixed(2)} (S_f stays manual)
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {faultLinkStatus.isLinked ? (
+              <>
+                {faultLinkStatus.isStale && onResyncFault && (
+                  <button
+                    type="button"
+                    onClick={onResyncFault}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[11px] font-bold cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Re-sync
+                  </button>
+                )}
+                {onUnlinkFault && (
+                  <button
+                    type="button"
+                    onClick={onUnlinkFault}
+                    className="px-2.5 py-1 rounded-lg bg-card hover:bg-accent border border-border text-foreground text-[11px] font-semibold cursor-pointer"
+                  >
+                    Unlink
+                  </button>
+                )}
+              </>
+            ) : (
+              onLinkFromFault && (
+                <button
+                  type="button"
+                  onClick={onLinkFromFault}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-300 text-[11px] font-bold cursor-pointer"
+                >
+                  <Link2 className="w-3 h-3" />
+                  Link 3I0 &amp; SLG X/R from Fault
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Top Level KPI Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -915,21 +1027,29 @@ export function EarthmatCanvas({
 // ─── Right Inspector Panel ───
 export function EarthmatInspector({
   inputs,
+  faultLinkStatus,
+  onLinkFromFault,
+  onUnlinkFault,
   onUpdate
 }: {
   inputs: EarthmatInput;
+  faultLinkStatus?: EarthmatFaultLinkStatus;
+  onLinkFromFault?: () => void;
+  onUnlinkFault?: () => void;
   onUpdate: (partial: Partial<EarthmatInput>) => void;
 }) {
   const activeDb = inputs.standardMode === "ieee80_2000" ? IEEE80_MATERIAL_DB : MATERIAL_DB;
   const currentMode: "physics" | "reproduction" = inputs.reproductionMode ? "reproduction" : "physics";
   const faultMode = inputs.faultSource?.faultMode ?? "manual";
   const isSequenceLinked = faultMode !== "manual" && Boolean(inputs.faultSource?.applyCalculatedToGrid);
+  const isUpstreamFaultLinked = Boolean(faultLinkStatus?.isLinked);
   const seqPreview = useMemo(
     () => (isSequenceLinked ? calculateEarthmat(inputs) : null),
     [inputs, isSequenceLinked]
   );
 
   const applyPreset = (id: EarthmatPresetId) => {
+    if (isUpstreamFaultLinked) onUnlinkFault?.();
     onUpdate(getEarthmatPreset(id, currentMode));
   };
 
@@ -985,7 +1105,10 @@ export function EarthmatInspector({
 
         <button
           type="button"
-          onClick={() => onUpdate(getDefaultEarthmatInputs())}
+          onClick={() => {
+            if (isUpstreamFaultLinked) onUnlinkFault?.();
+            onUpdate(getDefaultEarthmatInputs());
+          }}
           title="Reset to 33 kV Substation Default (IEEE 80-2000)"
           className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         >
@@ -1163,6 +1286,27 @@ export function EarthmatInspector({
             </div>
           )}
 
+          {!isUpstreamFaultLinked && (
+            <button
+              type="button"
+              onClick={onLinkFromFault}
+              disabled={!faultLinkStatus?.latestValues || !onLinkFromFault}
+              title={
+                faultLinkStatus?.latestValues
+                  ? `Import SLG 3I0 = ${faultLinkStatus.latestValues.i3I0_kA.toFixed(3)} kA and SLG X/R = ${faultLinkStatus.latestValues.xr_slg.toFixed(2)} (Sf remains manual)`
+                  : "Run Fault Analysis first to link 3I0 and SLG X/R"
+              }
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-[10.5px] font-bold border border-teal-500/35 bg-teal-500/10 hover:bg-teal-500/20 text-teal-300 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <Link2 className="w-3 h-3" />
+              <span>
+                {faultLinkStatus?.latestValues
+                  ? `Link 3I0 (${faultLinkStatus.latestValues.i3I0_kA.toFixed(2)} kA) & X/R from Fault`
+                  : "Run Fault Analysis to Link 3I0 & X/R"}
+              </span>
+            </button>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <InputField label="System Voltage" value={inputs.Vs} unit="kV" onChange={(v) => onUpdate({ Vs: v })} step={11} min={1} />
             <InputField label="Ambient Temp (Ta)" value={inputs.Ta} unit="°C" onChange={(v) => onUpdate({ Ta: v })} step={5} />
@@ -1182,8 +1326,10 @@ export function EarthmatInspector({
               label="Grid Base 3I0"
               value={isSequenceLinked && seqPreview ? Number((seqPreview.step6.baseCurrentUsed_A / 1000).toFixed(3)) : (inputs.I_3I0 ?? inputs.IF)}
               unit="kA"
-              disabled={isSequenceLinked}
+              disabled={isSequenceLinked || isUpstreamFaultLinked}
               badge={isSequenceLinked ? "Seq" : undefined}
+              linkedSourceBadge={isUpstreamFaultLinked ? "Linked from Fault Analysis" : undefined}
+              onUnlink={isUpstreamFaultLinked ? onUnlinkFault : undefined}
               onChange={(v) => onUpdate({ I_3I0: v, baseFaultCurrent_A: undefined })}
               step={0.5}
               min={0.1}
@@ -1406,7 +1552,12 @@ export function EarthmatInspector({
         </Section>
 
         {/* Section 4: Earth Bore Rods, Growth (Cp) & Grid Current */}
-        <Section title="Earth Rods, Growth (Cp) & Df" accent="purple" defaultOpen={false}>
+        <Section
+          key={isUpstreamFaultLinked ? "sec4-fault-linked" : "sec4-default"}
+          title="Earth Rods, Growth (Cp) & Df"
+          accent="purple"
+          defaultOpen={isUpstreamFaultLinked}
+        >
           <div className="grid grid-cols-2 gap-2">
             <InputField label="Rod Count (Neb)" value={inputs.Neb} unit="Nos" onChange={(v) => onUpdate({ Neb: v })} step={4} min={0} />
             <InputField label="Rod Length (Leb)" value={inputs.Leb} unit="m" onChange={(v) => onUpdate({ Leb: v })} step={0.5} min={0} />
@@ -1428,8 +1579,10 @@ export function EarthmatInspector({
             label="X/R Ratio"
             value={isSequenceLinked && seqPreview?.step1Fault ? Number((seqPreview.step1Fault.lvTransferApplicable && seqPreview.step1Fault.XR_lv !== null ? seqPreview.step1Fault.XR_lv : faultMode === "sequence_llg" ? seqPreview.step1Fault.XR_llg : seqPreview.step1Fault.XR_lg).toFixed(2)) : (inputs.X_over_R ?? 15)}
             unit=""
-            disabled={isSequenceLinked}
+            disabled={isSequenceLinked || isUpstreamFaultLinked}
             badge={isSequenceLinked ? "Seq" : undefined}
+            linkedSourceBadge={isUpstreamFaultLinked ? "Linked from Fault Analysis" : undefined}
+            onUnlink={isUpstreamFaultLinked ? onUnlinkFault : undefined}
             onChange={(v) => onUpdate({ X_over_R: v })}
             step={1}
             min={1}

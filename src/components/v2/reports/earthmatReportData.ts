@@ -1,4 +1,5 @@
 import type { EarthmatResult } from "@/lib/earthmatEngine";
+import type { EarthmatFaultLinkStatus } from "@/lib/earthmatFaultLink";
 import { EARTHMAT_REGISTRY } from "@/lib/registries/earthmatRegistry";
 import type {
   ReportDocumentMeta,
@@ -45,7 +46,7 @@ export interface EarthmatReportData {
 
 export function buildEarthmatReportData(
   results: EarthmatResult,
-  metaOverrides?: Partial<ReportDocumentMeta>
+  metaOverrides?: Partial<ReportDocumentMeta> & { faultLinkStatus?: EarthmatFaultLinkStatus }
 ): EarthmatReportData {
   const {
     inputs,
@@ -77,6 +78,13 @@ export function buildEarthmatReportData(
     ? "pass"
     : "fail";
 
+  const faultLink = metaOverrides?.faultLinkStatus;
+  const faultLinkLabel = faultLink?.isLinked
+    ? faultLink.isStale
+      ? "STALE — Upstream Fault Analysis changed since last sync (3I_0 & SLG X/R linked; S_f manual)"
+      : `LINKED from Fault Analysis (${faultLink.latestValues?.voltageKv ?? inputs.Vs} kV · 3I_0 & SLG X/R only; S_f strictly manual)`
+    : undefined;
+
   const meta: ReportDocumentMeta = {
     title: "Substation Earthmat & Grounding Calculation Report",
     subtitle: `${inputs.Vs} kV Switchyard (${inputs.L} m × ${inputs.B} m, Active Body Weight: ${activeWeight} kg)`,
@@ -96,6 +104,7 @@ export function buildEarthmatReportData(
     worstCaseVerification,
     overallVerdictLabel: `${activeWeight} kg CRITERIA: ${verdict.summaryStatus}`,
     overallVerdictTone: verdictTone,
+    faultLinkLabel,
   };
 
   const shapeDimensions =
@@ -129,6 +138,11 @@ export function buildEarthmatReportData(
           symbol: "3I_0",
           value: (step6.baseCurrentUsed_A / 1000).toFixed(3),
           unit: "kA",
+          notes: faultLink?.isLinked
+            ? faultLink.isStale
+              ? "Linked from Fault Analysis (STALE — re-sync needed)"
+              : "Linked from Fault Analysis (3I_0 & SLG X/R only)"
+            : undefined,
         },
         {
           parameter: "Thermal Sizing / Shock / Fault Durations",
@@ -141,6 +155,7 @@ export function buildEarthmatReportData(
           symbol: "f / (X/R)",
           value: `${inputs.frequency ?? 50} Hz / ${step6.effectiveXR_used.toFixed(2)}`,
           unit: "-",
+          notes: faultLink?.isLinked ? "SLG loop X/R linked from Fault Analysis" : undefined,
         },
         {
           parameter: "Split Factor & Growth Factor",
@@ -589,7 +604,11 @@ export function buildEarthmatReportData(
 
   const warningsData: ReportWarningsData = {
     fatalErrors: verdict.fatalErrors,
-    warnings: verdict.warnings,
+    warnings: [
+      ...(faultLink?.isStale && faultLink.staleMessage ? [faultLink.staleMessage] : []),
+      ...(faultLink?.voltageMismatchNote ? [faultLink.voltageMismatchNote] : []),
+      ...verdict.warnings,
+    ],
     reasons: verdict.reasons,
     mitigations,
   };

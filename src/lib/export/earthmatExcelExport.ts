@@ -10,6 +10,7 @@ import {
   type EarthmatResult,
   type MaterialProperties,
 } from "@/lib/earthmatEngine";
+import type { EarthmatFaultLinkStatus } from "@/lib/earthmatFaultLink";
 
 export interface EarthmatExcelExportOptions {
   projectName?: string;
@@ -19,6 +20,7 @@ export interface EarthmatExcelExportOptions {
   checkedBy?: string;
   approvedBy?: string;
   exportDateStr?: string;
+  faultLinkStatus?: EarthmatFaultLinkStatus;
 }
 
 // Worksheet reference coordinates (kept synchronized between builder and formulas)
@@ -620,6 +622,11 @@ async function buildMainCalculationSheet(
     value: inputs.I_3I0 !== undefined ? Math.max(0, inputs.I_3I0) : Math.max(0, inputs.IF),
     unit: "kA",
     numFmt: "0.000",
+    note: options.faultLinkStatus?.isLinked
+      ? options.faultLinkStatus.isStale
+        ? "Linked from Fault Analysis (STALE)"
+        : "Linked from Fault Analysis (SLG 3I_0 only; S_f manual)"
+      : "Editable input parameter",
   });
   addInputRow({
     key: "baseFaultOvr_A",
@@ -643,7 +650,20 @@ async function buildMainCalculationSheet(
     numFmt: "0",
     validation: { type: "list", allowBlank: false, formulae: ['"50,60"'] },
   });
-  addInputRow({ key: "XR_man", section: "Input 1.1", label: "Manual System X/R Ratio", symbol: "X/R_man", value: Math.max(0, inputs.X_over_R ?? 15), unit: "-", numFmt: "0.00" });
+  addInputRow({
+    key: "XR_man",
+    section: "Input 1.1",
+    label: "Manual System X/R Ratio",
+    symbol: "X/R_man",
+    value: Math.max(0, inputs.X_over_R ?? 15),
+    unit: "-",
+    numFmt: "0.00",
+    note: options.faultLinkStatus?.isLinked
+      ? options.faultLinkStatus.isStale
+        ? "Linked SLG loop X/R (STALE)"
+        : "Linked SLG loop X/R from Fault Analysis"
+      : "Editable input parameter",
+  });
   addInputRow({ key: "Sf", section: "Input 1.1", label: "Fault Current Division (Split) Factor", symbol: "S_f", value: Math.max(0, inputs.Sf), unit: "-", numFmt: "0.000" });
   addInputRow({ key: "Cp", section: "Input 1.1", label: "Station Growth / Corrective Factor", symbol: "C_p", value: Math.max(0, inputs.Cp ?? 1.0), unit: "-", numFmt: "0.000" });
   addInputRow({
@@ -1936,6 +1956,16 @@ async function buildNotesSheet(
     ["Protected Formulas", "Calculation cells use legacy-safe Excel formulas (SQRT, LN, EXP, INDEX/MATCH) and are worksheet-locked to prevent accidental edits."],
     ["Audit Baseline", "Column F preserves the GridIntel TypeScript solver output at export time; Column G computes |Live Formula - Engine Value at Export|."],
     ["Reference Policy", "All regulatory/method tags use Internal Reference Identifiers and VerificationTags (VERIFIED / ANALYTICAL_DERIVATION / APPROXIMATE / UNVERIFIED_CANDIDATE)."],
+    ...(options.faultLinkStatus?.isLinked
+      ? [
+          [
+            "Fault Analysis Link",
+            options.faultLinkStatus.isStale
+              ? "STALE — Upstream Fault Analysis changed since last sync (3I_0 & SLG loop X/R linked; S_f remains manual)."
+              : "LINKED — Base fault current 3I_0 and SLG loop X/R synced from Fault Analysis (S_f, I_sc, I_F remain strictly manual).",
+          ],
+        ]
+      : []),
   ];
   for (const [k, desc] of usageNotes) {
     const r = ws.getRow(rowCursor);
@@ -1959,6 +1989,12 @@ async function buildNotesSheet(
   rowCursor++;
 
   const issueItems: Array<[string, string]> = [
+    ...(options.faultLinkStatus?.isStale && options.faultLinkStatus.staleMessage
+      ? ([["STALE LINK", options.faultLinkStatus.staleMessage]] as Array<[string, string]>)
+      : []),
+    ...(options.faultLinkStatus?.voltageMismatchNote
+      ? ([["VOLTAGE NOTE", options.faultLinkStatus.voltageMismatchNote]] as Array<[string, string]>)
+      : []),
     ...results.verdict.fatalErrors.map((e): [string, string] => ["FATAL ERROR", e]),
     ...results.verdict.warnings.map((w): [string, string] => ["WARNING", w]),
     ...results.verdict.reasons.map((rsn): [string, string] => ["FAIL REASON", rsn]),

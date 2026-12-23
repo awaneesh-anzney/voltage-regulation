@@ -10,6 +10,7 @@ import { AirClearancesUnifiedInput, getDefaultAirClearancesInput } from "@/lib/a
 import { LightningUnifiedInput, getDefaultLightningInput } from "@/lib/lightningProtectionEngine";
 import { ReactorClearanceInput, getDefaultReactorInput } from "@/lib/reactorClearanceEngine";
 import { type EarthmatInput, getEarthmatPreset } from "@/lib/earthmatEngine";
+import type { EarthmatFaultLinkSnapshot } from "@/lib/earthmatFaultLink";
 import { type ConductorSizingState, getDefaultConductorSizingState } from "@/lib/conductorSizingEngine";
 
 export const CURRENT_WORKSPACE_SCHEMA_VERSION = 2;
@@ -37,6 +38,7 @@ export interface ProjectState {
   hasLinkedSag: boolean;
   faultLinkedValues: { ik3: number; xr: number } | null;
   sagLinkedValues: { fst_kg: number; span: number } | null;
+  earthmatFaultLink?: EarthmatFaultLinkSnapshot | null;
 }
 
 export interface Case {
@@ -107,6 +109,7 @@ export function getInitialProjectState(projectName: string = "Riyadh North 220kV
     hasLinkedSag: false,
     faultLinkedValues: null,
     sagLinkedValues: null,
+    earthmatFaultLink: null,
   };
 }
 
@@ -177,6 +180,7 @@ export function migrateProjectStateSchema(state: ProjectState): ProjectState {
   return {
     ...state,
     schemaVersion: CURRENT_WORKSPACE_SCHEMA_VERSION,
+    earthmatFaultLink: state.earthmatFaultLink ?? null,
     ...(earthmatInputs ? { earthmatInputs } : {}),
   };
 }
