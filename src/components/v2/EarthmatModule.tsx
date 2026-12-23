@@ -9,11 +9,13 @@ import {
 import {
   calculateEarthmat,
   getEarthmatPreset,
+  JOINT_TYPE_LIMITS_C,
   MATERIAL_DB,
   IEEE80_MATERIAL_DB,
   SURFACE_MATERIAL_DB,
   IEEE80_TABLE10_DF,
   type EarthmatInput,
+  type EarthmatJointType,
   type EarthmatResult,
   type EarthmatFaultMode,
   type EarthmatPresetId,
@@ -410,7 +412,7 @@ export function EarthmatCanvas({
           sublabel={
             (inputs.corrosionAllowancePct ?? 0) > 0
               ? `Req = ${results.step2.A_req_mm2.toFixed(1)} mm² · Gross ${results.step2.A_selected_mm2.toFixed(0)} (-${inputs.corrosionAllowancePct}%)`
-              : `Req A = ${results.step2.A_req_mm2.toFixed(1)} mm² · Tm=${results.material.Tm}°C`
+              : `Req A = ${results.step2.A_req_mm2.toFixed(1)} mm² · Tm=${results.step2.effectiveTm_C}°C`
           }
           margin={
             results.step2.isConductorSafe
@@ -658,7 +660,7 @@ export function EarthmatCanvas({
               num: 2,
               title: "Conductor Thermal Sizing & Value Engineering",
               details: [
-                `Material: ${results.material.name} (${results.step2.materialTableUsed}) · K0 = ${results.step2.K0.toFixed(2)} °C, TCAP = ${results.step2.TCAP} J/(cm³·°C), Kf = ${results.step2.Kf_used}`,
+                `Material: ${results.material.name} (${results.step2.materialTableUsed}) · K0 = ${results.step2.K0.toFixed(2)} °C, Effective Tm = ${results.step2.effectiveTm_C} °C (${results.step2.jointTypeUsed}), TCAP = ${results.step2.TCAP} J/(cm³·°C)`,
                 `Required area: ${results.step2.Akcmil.toFixed(2)} kcmil (${results.step2.A_req_mm2.toFixed(2)} mm² / SI ${results.step2.A_req_mm2_si.toFixed(2)} mm²)`,
                 `Selected area: ${results.step2.A_selected_mm2.toFixed(1)} mm² (Effective after corrosion: ${results.step2.effectiveArea_mm2.toFixed(1)} mm² → ${results.step2.isConductorSafe ? "SAFE" : "INADEQUATE"})`,
                 ...(results.step2.valueEngineering
@@ -1156,6 +1158,9 @@ export function EarthmatInspector({
               tooltip="Enter non-zero horizontal buried length Lc if grid is partial/non-uniform; 0 auto-calculates"
               onChange={(v) => onUpdate({ LcOverride_m: v > 0 ? v : undefined })} step={50} min={0} />
           </div>
+          <InputField label="Max Diagonal Dm Override" value={inputs.Dm_override_m ?? 0} unit="m"
+            tooltip="Enter non-zero max distance Dm between grid corners for L-shaped plots; 0 uses sqrt(Lx² + Ly²)"
+            onChange={(v) => onUpdate({ Dm_override_m: v > 0 ? v : undefined })} step={5} min={0} />
 
           <InputField label="Soil Resistivity (ρ)" value={inputs.rho} unit="Ω·m" onChange={(v) => onUpdate({ rho: v })} step={20} min={1} />
 
@@ -1208,6 +1213,39 @@ export function EarthmatInspector({
             </select>
           </div>
 
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-1">
+              <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                Joint Type Limit (Tm Cap)
+              </label>
+              {(inputs.jointType ?? "material_default") !== "material_default" && (
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                  Unverified
+                </span>
+              )}
+            </div>
+            <select
+              value={inputs.jointType ?? "material_default"}
+              onChange={(e) => onUpdate({ jointType: e.target.value as EarthmatJointType })}
+              className="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-[11px] text-foreground"
+            >
+              {(Object.keys(JOINT_TYPE_LIMITS_C) as EarthmatJointType[]).map((jt) => (
+                <option key={jt} value={jt}>{JOINT_TYPE_LIMITS_C[jt].label}</option>
+              ))}
+            </select>
+            {inputs.jointType === "custom" && (
+              <InputField
+                label="Custom Joint Tm"
+                value={inputs.customJointTm_C ?? 250}
+                unit="°C"
+                onChange={(v) => onUpdate({ customJointTm_C: v })}
+                step={25}
+                min={60}
+                max={1510}
+              />
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -1244,10 +1282,79 @@ export function EarthmatInspector({
           </div>
           <InputField label="Corrosion Allowance" value={inputs.corrosionAllowancePct ?? 0} unit="%"
             onChange={(v) => onUpdate({ corrosionAllowancePct: v })} step={5} min={0} max={50} />
+
+          {/* Value Engineering Metric Thermal Override */}
+          <div className="p-2.5 rounded-lg bg-accent/20 border border-border/60 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] text-muted-foreground font-semibold">Value Engineering SI Check</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdate({
+                    valueEngineering: inputs.valueEngineering
+                      ? { ...inputs.valueEngineering, enabled: !inputs.valueEngineering.enabled }
+                      : {
+                          enabled: true,
+                          Tm_C: 620,
+                          Ta_C: 50,
+                          alpha_r: 0.00423,
+                          rho_r: 15.0,
+                          K0_C: 216,
+                          TCAP: 3.75,
+                          selectedDiameter_m: (inputs.conductorDiameter || 40) / 1000,
+                        },
+                  })
+                }
+                className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                  inputs.valueEngineering?.enabled
+                    ? "bg-blue-500/15 border-blue-500/40 text-blue-400"
+                    : "bg-card border-border text-muted-foreground"
+                }`}
+              >
+                {inputs.valueEngineering?.enabled ? "ENABLED" : "OFF"}
+              </button>
+            </div>
+            {inputs.valueEngineering?.enabled && (
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                <InputField
+                  label="VE Tm"
+                  value={inputs.valueEngineering.Tm_C}
+                  unit="°C"
+                  onChange={(v) => onUpdate({ valueEngineering: { ...inputs.valueEngineering!, Tm_C: v } })}
+                  step={20}
+                  min={100}
+                />
+                <InputField
+                  label="VE Ta"
+                  value={inputs.valueEngineering.Ta_C}
+                  unit="°C"
+                  onChange={(v) => onUpdate({ valueEngineering: { ...inputs.valueEngineering!, Ta_C: v } })}
+                  step={5}
+                  min={0}
+                />
+                <InputField
+                  label="VE TCAP"
+                  value={inputs.valueEngineering.TCAP}
+                  unit="J/cm³"
+                  onChange={(v) => onUpdate({ valueEngineering: { ...inputs.valueEngineering!, TCAP: v } })}
+                  step={0.1}
+                  min={0.5}
+                />
+                <InputField
+                  label="VE Sel Ø"
+                  value={Number((inputs.valueEngineering.selectedDiameter_m * 1000).toFixed(1))}
+                  unit="mm"
+                  onChange={(v) => onUpdate({ valueEngineering: { ...inputs.valueEngineering!, selectedDiameter_m: v / 1000 } })}
+                  step={1}
+                  min={4}
+                />
+              </div>
+            )}
+          </div>
         </Section>
 
-        {/* Section 4: Earth Bore Rods & Grid Current */}
-        <Section title="Earth Rods & Decrement (Df)" accent="purple" defaultOpen={false}>
+        {/* Section 4: Earth Bore Rods, Growth (Cp) & Grid Current */}
+        <Section title="Earth Rods, Growth (Cp) & Df" accent="purple" defaultOpen={false}>
           <div className="grid grid-cols-2 gap-2">
             <InputField label="Rod Count (Neb)" value={inputs.Neb} unit="Nos" onChange={(v) => onUpdate({ Neb: v })} step={4} min={0} />
             <InputField label="Rod Length (Leb)" value={inputs.Leb} unit="m" onChange={(v) => onUpdate({ Leb: v })} step={0.5} min={0} />
@@ -1255,16 +1362,26 @@ export function EarthmatInspector({
           <div className="grid grid-cols-2 gap-2">
             <InputField label="Split Factor (Sf)" value={inputs.Sf} unit="" onChange={(v) => onUpdate({ Sf: v })} step={0.05} min={0.05} max={1.0} />
             <InputField
-              label="X/R Ratio"
-              value={isSequenceLinked && seqPreview?.step1Fault ? Number((seqPreview.step1Fault.lvTransferApplicable && seqPreview.step1Fault.XR_lv !== null ? seqPreview.step1Fault.XR_lv : faultMode === "sequence_llg" ? seqPreview.step1Fault.XR_llg : seqPreview.step1Fault.XR_lg).toFixed(2)) : (inputs.X_over_R ?? 15)}
+              label="Growth Factor (Cp)"
+              value={inputs.Cp ?? 1.0}
               unit=""
-              disabled={isSequenceLinked}
-              badge={isSequenceLinked ? "Seq" : undefined}
-              onChange={(v) => onUpdate({ X_over_R: v })}
-              step={1}
-              min={1}
+              tooltip="Future expansion / corrective multiplier on grid current: IG = Cp × Df × Sf × 3I0"
+              onChange={(v) => onUpdate({ Cp: v })}
+              step={0.05}
+              min={0.5}
+              max={2.0}
             />
           </div>
+          <InputField
+            label="X/R Ratio"
+            value={isSequenceLinked && seqPreview?.step1Fault ? Number((seqPreview.step1Fault.lvTransferApplicable && seqPreview.step1Fault.XR_lv !== null ? seqPreview.step1Fault.XR_lv : faultMode === "sequence_llg" ? seqPreview.step1Fault.XR_llg : seqPreview.step1Fault.XR_lg).toFixed(2)) : (inputs.X_over_R ?? 15)}
+            unit=""
+            disabled={isSequenceLinked}
+            badge={isSequenceLinked ? "Seq" : undefined}
+            onChange={(v) => onUpdate({ X_over_R: v })}
+            step={1}
+            min={1}
+          />
           <div className="grid grid-cols-2 gap-2 items-end">
             <InputField label="Fault Time (tf)" value={inputs.tf} unit="s" onChange={(v) => onUpdate({ tf: v })} step={0.05} min={0.01} />
             <div className="grid grid-cols-2 gap-1">

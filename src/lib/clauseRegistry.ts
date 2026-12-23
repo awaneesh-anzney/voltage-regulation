@@ -108,6 +108,9 @@ export function getClauseVerificationTag(clauseId: ClauseId | string): Verificat
 }
 
 export function formatClauseDisplay(clauseId: ClauseId | string): string {
+  if (clauseId === "IEEE80_JOINT_LIMIT_RECALLED_UNVERIFIED") {
+    return "Utility Joint Limit (Recalled Cap) — Unverified Candidate (Confirm w/ Client Spec)";
+  }
   if (clauseId in AIR_CLEARANCES_CLAUSE_META) {
     const meta = AIR_CLEARANCES_CLAUSE_META[clauseId as AirClearancesClauseId];
     return `${meta.standard} — ${meta.reference}`;

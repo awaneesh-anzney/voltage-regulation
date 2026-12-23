@@ -23,6 +23,44 @@ import {
 
 export type EarthmatStandardMode = "ieee80_2000" | "legacy_compat";
 export type EarthmatFaultMode = "manual" | "sequence_lg" | "sequence_llg";
+export type EarthmatJointType =
+  | "material_default"
+  | "exothermic"
+  | "brazed"
+  | "bolted"
+  | "custom";
+
+export const JOINT_TYPE_LIMITS_C: Record<
+  EarthmatJointType,
+  { label: string; cap_C: number | null; unverified: boolean }
+> = {
+  material_default: {
+    label: "Material Table-1 Limit (Default)",
+    cap_C: null,
+    unverified: false,
+  },
+  exothermic: {
+    label: "Exothermic / Thermite Weld (≤ 1083 °C — Recalled)",
+    cap_C: 1083,
+    unverified: true,
+  },
+  brazed: {
+    label: "Brazed Joint (≤ 450 °C — Recalled)",
+    cap_C: 450,
+    unverified: true,
+  },
+  bolted: {
+    label: "Bolted / Compression Joint (≤ 250 °C — Recalled)",
+    cap_C: 250,
+    unverified: true,
+  },
+  custom: {
+    label: "Custom Project Joint Limit Tm",
+    cap_C: null,
+    unverified: true,
+  },
+};
+
 export type EarthmatPresetId =
   | "ieee80_excel_50kg"
   | "ieee80_excel_70kg"
@@ -417,6 +455,8 @@ export interface EarthmatInput {
 
   // --- Step 1 / 2: Earthing Conductor Data ---
   materialKey: keyof typeof MATERIAL_DB;
+  jointType?: EarthmatJointType;
+  customJointTm_C?: number;
   conductorShape: "flat" | "round";
   conductorWidth?: number;      // mm
   conductorThickness?: number;  // mm
@@ -485,6 +525,9 @@ export interface Step2SizingResult {
   K0: number;
   TCAP: number;
   Kf_used: number;
+  effectiveTm_C: number;
+  jointTypeUsed: EarthmatJointType;
+  isJointLimitUnverified: boolean;
   Akcmil: number;
   A_req_mm2: number;
   A_req_mm2_si: number;
@@ -625,7 +668,7 @@ export interface EarthmatTraceRow {
   value: number | null;
   applicable: boolean;
   unit: string;
-  clauseRef: EarthmatClauseId;
+  clauseRef: EarthmatClauseId | "IEEE80_JOINT_LIMIT_RECALLED_UNVERIFIED";
   verification: VerificationTag;
 }
 
@@ -1174,26 +1217,45 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
     }
   }
 
+  // --- Joint Thermal Cap (P1) ---
+  const jointTypeUsed: EarthmatJointType = input.jointType ?? "material_default";
+  const jointSpec = JOINT_TYPE_LIMITS_C[jointTypeUsed] ?? JOINT_TYPE_LIMITS_C.material_default;
+  const isJointLimitUnverified = jointSpec.unverified;
+  let effectiveTm_C = mat.Tm;
+  if (jointTypeUsed === "custom") {
+    const customCap = Number.isFinite(input.customJointTm_C)
+      ? Math.max(input.Ta + 1, Number(input.customJointTm_C))
+      : 250;
+    effectiveTm_C = Math.min(mat.Tm, customCap);
+  } else if (jointSpec.cap_C !== null) {
+    effectiveTm_C = Math.min(mat.Tm, jointSpec.cap_C);
+  }
+
   // --- Input Validations & Integrity Checks ---
   if (input.Neb > 0 && input.Leb === 0) {
     warnings.push(
       `Rod count is ${input.Neb} but length Leb is 0 m. Ground rods have zero electrical contribution (LR = 0 m).`
     );
   }
-  if (input.materialKey === "ZINC_COATED_STEEL" && mat.Tm > 500) {
+  if (input.materialKey === "ZINC_COATED_STEEL" && effectiveTm_C > 500) {
     warnings.push("Zinc-coated steel Tm should not exceed 419°C (zinc melting point).");
+  }
+  if (jointTypeUsed === "material_default" && effectiveTm_C > 1083) {
+    warnings.push(
+      `${mat.name} uses Table-1 melting temperature (${effectiveTm_C}°C); confirm joint type/limit with client or select a joint cap.`
+    );
   }
   if (Hs === 0) {
     warnings.push("Surface crushed rock thickness Hs is 0. Surface resistivity equals soil resistivity (Cs = 1.0).");
   }
-  if (input.Ta >= mat.Tm) {
-    warnings.push(`Ambient temperature (${input.Ta}°C) meets/exceeds conductor limit Tm (${mat.Tm}°C); select higher-temperature material.`);
+  if (input.Ta >= effectiveTm_C) {
+    warnings.push(`Ambient temperature (${input.Ta}°C) meets/exceeds conductor limit Tm (${effectiveTm_C}°C); select higher-temperature material or joint.`);
   }
 
   // --- STEP 2: Conductor Sizing ---
   const K0 = 1 / mat.alpha_r - 20;
   const TCAP = input.tcapOverride !== undefined ? input.tcapOverride : mat.TCAP;
-  const logTerm = Math.log(Math.max(1.0001, (K0 + mat.Tm) / (K0 + input.Ta)));
+  const logTerm = Math.log(Math.max(1.0001, (K0 + effectiveTm_C) / (K0 + input.Ta)));
   const underSqrt = (TCAP / (tc * mat.alpha_r * mat.rho_r)) * logTerm;
   const Akcmil = effectiveIF * (197.4 / Math.sqrt(Math.max(1e-6, underSqrt)));
 
@@ -1840,12 +1902,28 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       clauseRef: EARTHMAT_REGISTRY.earthmatStepVoltageEs,
       verification: EARTHMAT_CLAUSE_META[EARTHMAT_REGISTRY.earthmatStepVoltageEs].verification,
     },
+    ...(isJointLimitUnverified
+      ? [
+          {
+            key: "joint_tm",
+            name: `Joint Limiting Temperature (${jointSpec.label})`,
+            symbol: "T_m(joint)",
+            value: effectiveTm_C,
+            applicable: true,
+            unit: "°C",
+            clauseRef: "IEEE80_JOINT_LIMIT_RECALLED_UNVERIFIED" as const,
+            verification: "UNVERIFIED_CANDIDATE" as const,
+          },
+        ]
+      : []),
   ];
 
   const activeList = Array.from(activeClauses);
-  const worstCaseVerification = deriveWorstCaseVerification(
-    activeList.map((id) => EARTHMAT_CLAUSE_META[id].verification)
-  );
+  const verificationTags = activeList.map((id) => EARTHMAT_CLAUSE_META[id].verification);
+  if (isJointLimitUnverified) {
+    verificationTags.push("UNVERIFIED_CANDIDATE");
+  }
+  const worstCaseVerification = deriveWorstCaseVerification(verificationTags);
 
   return {
     inputs: input,
@@ -1855,6 +1933,9 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       K0,
       TCAP,
       Kf_used: mat.Kf ?? 7.0,
+      effectiveTm_C,
+      jointTypeUsed,
+      isJointLimitUnverified,
       Akcmil,
       A_req_mm2,
       A_req_mm2_si,
