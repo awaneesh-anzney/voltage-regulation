@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileText, FileJson, Activity, ShieldAlert, Cable, Database, Maximize2, CloudLightning, Magnet, Compass } from "lucide-react";
+import { Download, FileText, FileJson, FileSpreadsheet, Activity, ShieldAlert, Cable, Database, Maximize2, CloudLightning, Magnet, Compass } from "lucide-react";
 import type { ProjectState } from "@/lib/workspaceTypes";
 import type { SCInputs, SCResults } from "@/lib/scForcesEngine";
 import type { FaultInput, FaultResults } from "@/lib/faultSolver";
@@ -28,6 +28,7 @@ interface ReportModuleProps {
 
 export function ReportModule({ project, scResults, faultResults, sagResults, airClearancesResults, lightningResults, reactorResults, earthmatResults, initialReport = "dashboard" }: ReportModuleProps) {
   const [activeReport, setActiveReport] = useState<"dashboard" | "scforces" | "fault" | "sagtension" | "airclearances" | "lightning" | "reactorclearances" | "earthmat">(initialReport);
+  const [isExportingEarthmatExcel, setIsExportingEarthmatExcel] = useState(false);
 
   const handleExportJSON = () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(project, null, 2));
@@ -113,6 +114,23 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
       }, 500);
     } else {
       alert("No Earthmat Design results available to print.");
+    }
+  };
+
+  const handleExportEarthmatExcel = async () => {
+    if (!earthmatResults) {
+      alert("No Earthmat Design results available to export.");
+      return;
+    }
+    setIsExportingEarthmatExcel(true);
+    try {
+      const { downloadEarthmatExcel } = await import("@/lib/export/earthmatExcelExport");
+      await downloadEarthmatExcel(earthmatResults, { projectName: project.projectName });
+    } catch (err) {
+      console.error("Failed to export Earthmat Excel workbook:", err);
+      alert("Failed to generate Excel workbook (.xlsx). Please check console details.");
+    } finally {
+      setIsExportingEarthmatExcel(false);
     }
   };
 
@@ -350,14 +368,25 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
           <p className="text-[12px] text-muted-foreground/80 flex-1 mb-6">
             IEEE Std 80-2000 Switchyard Grounding: Fault Transfer, Conductor Sizing, Sverak Rg, GPR, 50/70 kg Step &amp; Touch Limits.
           </p>
-          <button
-            onClick={handlePrintEarthmat}
-            disabled={!earthmatResults}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-[13px] hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <FileText className="w-4 h-4" />
-            {earthmatResults ? "Generate & Print PDF" : "Missing Calculations"}
-          </button>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <button
+              onClick={handlePrintEarthmat}
+              disabled={!earthmatResults}
+              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-[13px] hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FileText className="w-4 h-4" />
+              {earthmatResults ? "Generate & Print PDF" : "Missing Calculations"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportEarthmatExcel()}
+              disabled={!earthmatResults || isExportingEarthmatExcel}
+              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-[13px] hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              {isExportingEarthmatExcel ? "Exporting..." : "Export Excel (.xlsx)"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

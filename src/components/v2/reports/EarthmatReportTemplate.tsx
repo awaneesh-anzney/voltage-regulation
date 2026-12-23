@@ -155,12 +155,33 @@ export function EarthmatReportTemplate({
   onBack: () => void;
 }) {
   const [showMetaEditor, setShowMetaEditor] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [docProject, setDocProject] = useState(projectName || `${results.inputs.Vs} kV Substation Earthing Study`);
   const [docNumber, setDocNumber] = useState(`GI-EM-${Math.round(results.inputs.Vs)}KV-001`);
   const [revision, setRevision] = useState("0");
   const [preparedBy, setPreparedBy] = useState("GridIntel Engineer");
   const [checkedBy, setCheckedBy] = useState("Lead Electrical Engineer");
   const [approvedBy, setApprovedBy] = useState("Pending Review");
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadEarthmatExcel } = await import("@/lib/export/earthmatExcelExport");
+      await downloadEarthmatExcel(results, {
+        projectName: docProject,
+        docNumber,
+        revision,
+        preparedBy,
+        checkedBy,
+        approvedBy,
+      });
+    } catch (err) {
+      console.error("Failed to export Earthmat Excel workbook:", err);
+      alert("Failed to generate Excel workbook (.xlsx). Please check console details.");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   const reportData = useMemo(
     () =>
@@ -196,13 +217,23 @@ export function EarthmatReportTemplate({
               {showMetaEditor ? "Hide Doc Header Fields" : "Edit Doc Header"}
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-4 py-1.5 rounded-lg bg-blue-600 text-[12px] font-bold text-white hover:bg-blue-700 transition-colors cursor-pointer"
-          >
-            Print / Save A4 PDF
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleExportExcel()}
+              disabled={isExportingExcel}
+              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-[12px] font-bold text-white hover:bg-emerald-700 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+            >
+              {isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-4 py-1.5 rounded-lg bg-blue-600 text-[12px] font-bold text-white hover:bg-blue-700 transition-colors cursor-pointer"
+            >
+              Print / Save A4 PDF
+            </button>
+          </div>
         </div>
 
         {showMetaEditor && (

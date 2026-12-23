@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import {
   Settings2, AlertTriangle, CheckCircle2, XCircle,
   Layers, Compass, Activity, Sparkles, Check, RotateCcw,
-  HelpCircle, ShieldCheck, Zap, FileText, GitCompareArrows
+  HelpCircle, ShieldCheck, Zap, FileText, GitCompareArrows, FileSpreadsheet
 } from "lucide-react";
 import {
   calculateEarthmat,
@@ -313,20 +313,36 @@ function Earthmat2DVisualizer({
 // ─── Center Canvas Main Module ───
 export function EarthmatCanvas({
   inputs,
+  projectName,
   onUpdate,
   onApplyOptimization
 }: {
   inputs: EarthmatInput;
+  projectName?: string;
   onUpdate?: (partial: Partial<EarthmatInput>) => void;
   onApplyOptimization?: (partial: Partial<EarthmatInput>) => void;
 }) {
   const [activeTab, setActiveTab] = useState<"overview" | "steps" | "materials" | "trace">("overview");
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
   const weightKg: 50 | 70 = inputs.bodyWeight === 50 ? 50 : 70;
   const applyChange = onUpdate ?? onApplyOptimization;
 
   const results = useMemo(() => calculateEarthmat(inputs), [inputs]);
   const verdict = results.verdict;
   const activeDb = inputs.standardMode === "ieee80_2000" ? IEEE80_MATERIAL_DB : MATERIAL_DB;
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadEarthmatExcel } = await import("@/lib/export/earthmatExcelExport");
+      await downloadEarthmatExcel(results, { projectName });
+    } catch (err) {
+      console.error("Failed to export Earthmat Excel workbook:", err);
+      alert("Failed to generate Excel workbook (.xlsx). Please check console details.");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   const isTouchSafe = weightKg === 70 ? verdict.touchSafe70 : verdict.touchSafe50;
   const isStepSafe = weightKg === 70 ? verdict.stepSafe70 : verdict.stepSafe50;
@@ -361,20 +377,33 @@ export function EarthmatCanvas({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-accent/30 border border-border p-1 rounded-xl self-start lg:self-auto shrink-0">
-          <span className="text-[11px] text-muted-foreground font-semibold px-2">Weight:</span>
-          {([50, 70] as const).map((w) => (
-            <button
-              key={w}
-              type="button"
-              onClick={() => applyChange && applyChange({ bodyWeight: w })}
-              className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
-                weightKg === w ? "bg-blue-500 text-white" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {w} kg ({w === 50 ? "0.116" : "0.157"})
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
+          <div className="flex items-center gap-2 bg-accent/30 border border-border p-1 rounded-xl">
+            <span className="text-[11px] text-muted-foreground font-semibold px-2">Weight:</span>
+            {([50, 70] as const).map((w) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => applyChange && applyChange({ bodyWeight: w })}
+                className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
+                  weightKg === w ? "bg-blue-500 text-white" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {w} kg ({w === 50 ? "0.116" : "0.157"})
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            title="Download editable live-formula .xlsx workbook (protected formulas, unlocked blue inputs)"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[11.5px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
+          </button>
         </div>
       </div>
 

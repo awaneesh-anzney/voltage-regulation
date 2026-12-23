@@ -922,6 +922,7 @@ function V2Workspace({
         return (
           <EarthmatCanvas
             inputs={earthmatInputs}
+            projectName={project.projectName}
             onUpdate={updateEarthmatInputs}
             onApplyOptimization={updateEarthmatInputs}
           />
