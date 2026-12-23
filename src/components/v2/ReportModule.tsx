@@ -10,6 +10,7 @@ import type { AirClearancesUnifiedResult } from "@/lib/airClearancesEngine";
 import type { LightningUnifiedResult } from "@/lib/lightningProtectionEngine";
 import type { ReactorClearanceResult } from "@/lib/reactorClearanceEngine";
 import type { EarthmatResult } from "@/lib/earthmatEngine";
+import { EarthmatReportTemplate } from "@/components/v2/reports/EarthmatReportTemplate";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 
@@ -134,7 +135,13 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
     return <ReactorReportTemplate results={reactorResults} onBack={() => setActiveReport("dashboard")} />;
   }
   if (activeReport === "earthmat" && earthmatResults) {
-    return <EarthmatReportTemplate results={earthmatResults} onBack={() => setActiveReport("dashboard")} />;
+    return (
+      <EarthmatReportTemplate
+        results={earthmatResults}
+        projectName={project.projectName}
+        onBack={() => setActiveReport("dashboard")}
+      />
+    );
   }
 
   return (
@@ -1559,115 +1566,6 @@ function ReactorReportTemplate({
                 <tr><td>Skin Depth δ / Specific Eddy Loss p</td><td className="font-mono">{eddyLoss.skinDepth_mm.toFixed(2)} mm / {eddyLoss.specificEddyLoss_W_m.toFixed(1)} W/m</td></tr>
                 <tr><td>Closed-Loop Induced Current / 2f Vibration</td><td className="font-mono">{loopCurrent.effectiveCurrentForSelectedRouting_A_rms.toFixed(1)} A rms / {loopCurrent.mechanicalVibrationFreq_Hz} Hz</td></tr>
                 <tr><td>Terminal Limit / Heat-Sink Ampacity / Support &amp; Rebar</td><td className="font-mono">{connection.terminalMaxTemp_C}°C max · Heat-Sink: {connection.isAmpacityHeatSinkOk ? "PASS" : "FAIL"} · Grounding Checklist: {grounding.overallChecklistPass ? "PASS" : "ACTION REQUIRED"}</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Earthmat Design PDF Print Template ───
-function EarthmatReportTemplate({
-  results,
-  onBack,
-}: {
-  results: EarthmatResult;
-  onBack: () => void;
-}) {
-  const { inputs, step2, step3, step4, step5, step6, step7, step8, rodComparison, verdict } = results;
-  return (
-    <div className="w-full h-full relative">
-      <div className="absolute top-4 right-4 flex items-center gap-3 print:hidden z-10">
-        <button onClick={onBack} className="px-4 py-2 rounded-lg bg-card border border-border text-[12px] font-bold text-foreground hover:bg-accent transition-colors">
-          Back to Dashboard
-        </button>
-        <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-blue-600 text-[12px] font-bold text-white hover:bg-blue-700 transition-colors">
-          Print PDF Again
-        </button>
-      </div>
-
-      <style dangerouslySetInnerHTML={{__html: `
-        @media print {
-          body * { visibility: hidden; }
-          #report-print-area, #report-print-area * { visibility: visible; }
-          #report-print-area { position: relative !important; left: 0; top: 0; width: 100%; background: white !important; color: black !important; }
-          html, body, main, section, div { height: auto !important; min-height: auto !important; max-height: none !important; overflow: visible !important; }
-          @page { size: A4 landscape; margin: 12mm 15mm; }
-          .pdf-table, .calc-block { break-inside: avoid; page-break-inside: avoid; }
-          .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-          .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 4px 6px; text-align: left; font-size: 11px; }
-          .pdf-table th { background: #f0f0f0; font-weight: bold; }
-        }
-      `}} />
-
-      <div id="report-print-area" className="w-full bg-white text-black min-h-screen font-sans text-[13px] leading-tight print:block p-6">
-        <div className="flex justify-between items-end border-b-2 border-black pb-2 mb-6">
-          <div>
-            <h1 className="text-2xl font-black uppercase tracking-tight m-0 p-0 leading-none">
-              Substation Earthmat &amp; Grounding Design Report
-            </h1>
-            <p className="text-[11px] font-bold mt-1 text-gray-600">
-              {inputs.Vs} kV Switchyard ({inputs.L} m × {inputs.B} m, A = {step4.A_area} m²) · Soil ρ = {inputs.rho} Ω·m · Surface ρs = {inputs.rho_s} Ω·m (Hs = {inputs.Hs} m)
-            </p>
-            <p className="text-[10px] italic mt-1 text-gray-600">
-              Mode: {inputs.reproductionMode ? "PDF Reproduction" : "Rigorous Physics"} · Body Weight: {verdict.bodyWeight} kg · Material DB: {step2.materialTableUsed} · Worst-case verification: {results.worstCaseVerification}
-            </p>
-          </div>
-          <div className="text-right text-[10px] uppercase font-bold text-gray-500">
-            GridIntel Substation Design <br/> {new Date().toLocaleDateString()}
-          </div>
-        </div>
-
-        <div className="space-y-5">
-          <div className="calc-block">
-            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
-              1. Conductor Sizing, Tolerable Limits &amp; Sverak Grid Resistance
-            </h2>
-            <table className="pdf-table">
-              <tbody>
-                <tr><td>Conductor Material &amp; Sizing</td><td className="font-mono font-bold">{results.material.name} · Req: {step2.A_req_mm2.toFixed(2)} mm² ({step2.Akcmil.toFixed(2)} kcmil) vs Selected: {step2.A_selected_mm2.toFixed(1)} mm² ({step2.isConductorSafe ? "SAFE" : "FAIL"})</td></tr>
-                <tr><td>Surface Derating &amp; Tolerable Touch/Step (50 kg / 70 kg)</td><td className="font-mono">Cs = {step3.Cs.toFixed(4)} · Etouch50/70 = {step3.Etouch50.toFixed(1)} / {step3.Etouch70.toFixed(1)} V · Estep50/70 = {step3.Estep50.toFixed(1)} / {step3.Estep70.toFixed(1)} V</td></tr>
-                <tr><td>Buried Conductor &amp; Sverak Resistance (Rg)</td><td className="font-mono font-bold">Lc = {step4.Lc.toFixed(1)} m, LR = {step4.LR.toFixed(1)} m, LT = {step4.LT.toFixed(1)} m · Rg = {step5.Rg.toFixed(4)} Ω (IG = {step6.IG.toFixed(1)} A, GPR = {step7.GPR.toFixed(1)} V)</td></tr>
-                <tr><td>Geometry &amp; Mesh/Step Potentials</td><td className="font-mono font-bold">n = {step8.n.toFixed(2)}, Ki = {step8.Ki.toFixed(3)}, Km = {step8.Km.toFixed(4)}, Ks = {step8.Ks.toFixed(4)} · Em = {step8.Em.toFixed(2)} V, Es = {step8.Es.toFixed(2)} V ({verdict.bodyWeight}kg: {verdict.summaryStatus})</td></tr>
-                {verdict.fatalErrors.length > 0 && (
-                  <tr><td>Validation Status (FATAL)</td><td className="font-mono font-bold text-red-700">{verdict.fatalErrors.join(" | ")}</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="calc-block">
-            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
-              2. Side-by-Side Rod Comparison (Without Rods vs With Rods)
-            </h2>
-            <table className="pdf-table">
-              <thead>
-                <tr>
-                  <th>Configuration</th>
-                  <th>LT (m)</th>
-                  <th>Rg (Ω)</th>
-                  <th>Kii</th>
-                  <th>Km</th>
-                  <th>Em (V)</th>
-                  <th>Es (V)</th>
-                  <th>50 kg / 70 kg Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[rodComparison.withoutRods, rodComparison.withRods].map((r, i) => (
-                  <tr key={i}>
-                    <td>{r.label}</td>
-                    <td className="font-mono">{r.LT_m.toFixed(0)}</td>
-                    <td className="font-mono">{r.Rg_ohm.toFixed(3)}</td>
-                    <td className="font-mono">{r.Kii.toFixed(3)}</td>
-                    <td className="font-mono">{r.Km.toFixed(4)}</td>
-                    <td className="font-mono font-bold">{r.Em_V.toFixed(2)}</td>
-                    <td className="font-mono">{r.Es_V.toFixed(2)}</td>
-                    <td className="font-bold">{r.touchSafe50 && r.stepSafe50 ? "50kg PASS" : "50kg MODIFY"} / {r.touchSafe70 && r.stepSafe70 ? "70kg PASS" : "70kg MODIFY"}</td>
-                  </tr>
-                ))}
               </tbody>
             </table>
           </div>

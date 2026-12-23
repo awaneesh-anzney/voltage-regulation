@@ -23,6 +23,7 @@ const SCOPE_DIRS = [
   "src/lib/registries/faultSolverRegistry.ts",
   "src/lib/registries/sagTensionRegistry.ts",
   "src/components/v2/SagTensionModule.tsx",
+  "src/components/v2/reports/",
 ];
 
 const ALLOWLISTED_FILES = [

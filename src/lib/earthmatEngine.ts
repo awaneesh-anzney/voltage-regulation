@@ -525,6 +525,8 @@ export interface Step2SizingResult {
   K0: number;
   TCAP: number;
   Kf_used: number;
+  sizingCurrent_kA: number;
+  kcmilToMm2Factor_used: number;
   effectiveTm_C: number;
   jointTypeUsed: EarthmatJointType;
   isJointLimitUnverified: boolean;
@@ -544,6 +546,7 @@ export interface Step2SizingResult {
 export interface Step3PotentialsResult {
   reflectionK: number;
   Cs: number;
+  effectiveRhoS_ohm_m: number;
   Etouch50: number;
   Estep50: number;
   Etouch70: number;
@@ -577,6 +580,8 @@ export interface Step6GridCurrentResult {
   Df: number;
   dfFormulaUsed: "IEEE80_EQ79_2TF" | "LEGACY_1TF" | "OVERRIDE";
   tau_s: number;
+  effectiveXR_used: number;
+  Cp_used: number;
   Ig: number;
   IG: number;
   baseCurrentUsed_A: number;
@@ -2029,6 +2034,8 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       K0,
       TCAP,
       Kf_used: mat.Kf ?? 7.0,
+      sizingCurrent_kA: effectiveIF,
+      kcmilToMm2Factor_used: kcmilFactor,
       effectiveTm_C,
       jointTypeUsed,
       isJointLimitUnverified,
@@ -2047,6 +2054,7 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
     step3: {
       reflectionK,
       Cs,
+      effectiveRhoS_ohm_m: rho_s,
       Etouch50,
       Estep50,
       Etouch70,
@@ -2077,6 +2085,8 @@ export function calculateEarthmat(input: EarthmatInput): EarthmatResult {
       Df,
       dfFormulaUsed,
       tau_s,
+      effectiveXR_used: effectiveXR,
+      Cp_used: Cp,
       Ig,
       IG,
       baseCurrentUsed_A,
