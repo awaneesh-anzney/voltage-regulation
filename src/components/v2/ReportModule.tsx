@@ -12,6 +12,7 @@ import type { ReactorClearanceResult } from "@/lib/reactorClearanceEngine";
 import type { EarthmatResult } from "@/lib/earthmatEngine";
 import { evaluateEarthmatFaultLinkStatus } from "@/lib/earthmatFaultLink";
 import { EarthmatReportTemplate } from "@/components/v2/reports/EarthmatReportTemplate";
+import { AirClearancesReportTemplate } from "@/components/v2/reports/AirClearancesReportTemplate";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 
@@ -157,7 +158,13 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
     return <SagTensionReportTemplate inputs={project.sagInputs} results={sagResults} onBack={() => setActiveReport("dashboard")} />;
   }
   if (activeReport === "airclearances" && airClearancesResults) {
-    return <AirClearancesReportTemplate results={airClearancesResults} onBack={() => setActiveReport("dashboard")} />;
+    return (
+      <AirClearancesReportTemplate
+        results={airClearancesResults}
+        projectName={project.projectName}
+        onBack={() => setActiveReport("dashboard")}
+      />
+    );
   }
   if (activeReport === "lightning" && lightningResults) {
     return <LightningReportTemplate results={lightningResults} onBack={() => setActiveReport("dashboard")} />;
@@ -1337,91 +1344,7 @@ function SagTensionReportTemplate({ inputs, results, onBack }: { inputs: SagTens
   );
 }
 
-function AirClearancesReportTemplate({
-  results,
-  onBack,
-}: {
-  results: AirClearancesUnifiedResult;
-  onBack: () => void;
-}) {
-  const { en50341, ieee1427, ceaBenchmark } = results;
-  return (
-    <div className="w-full h-full relative">
-      <div className="absolute top-4 right-4 flex items-center gap-3 print:hidden z-10">
-        <button onClick={onBack} className="px-4 py-2 rounded-lg bg-card border border-border text-[12px] font-bold text-foreground hover:bg-accent transition-colors">
-          Back to Dashboard
-        </button>
-        <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-purple-500 text-[12px] font-bold text-white hover:bg-purple-600 transition-colors">
-          Print PDF Again
-        </button>
-      </div>
 
-      <style dangerouslySetInnerHTML={{__html: `
-        @media print {
-          body * { visibility: hidden; }
-          #report-print-area, #report-print-area * { visibility: visible; }
-          #report-print-area { position: relative !important; left: 0; top: 0; width: 100%; background: white !important; color: black !important; }
-          html, body, main, section, div { height: auto !important; min-height: auto !important; max-height: none !important; overflow: visible !important; }
-          @page { size: A4 landscape; margin: 12mm 15mm; }
-          .pdf-table, .calc-block { break-inside: avoid; page-break-inside: avoid; }
-          .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-          .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 4px 6px; text-align: left; font-size: 11px; }
-          .pdf-table th { background: #f0f0f0; font-weight: bold; }
-        }
-      `}} />
-
-      <div id="report-print-area" className="w-full bg-white text-black min-h-screen font-sans text-[13px] leading-tight print:block p-6">
-        <div className="flex justify-between items-end border-b-2 border-black pb-2 mb-6">
-          <div>
-            <h1 className="text-2xl font-black uppercase tracking-tight m-0 p-0 leading-none">
-              Air Clearances &amp; Insulation Coordination Report
-            </h1>
-            <p className="text-[11px] font-bold mt-1 text-gray-600">
-              BS EN 50341-1:2012 Table E.5 · IEEE Std 1427-2020 Annex B · CEA Schedule-2 (Mode: {ieee1427.inputs.calculationMode})
-            </p>
-            <p className="text-[10px] italic mt-1 text-gray-600">
-              Worst-case verification status: {results.overallWorstCaseVerification}
-            </p>
-          </div>
-          <div className="text-right text-[10px] uppercase font-bold text-gray-500">
-            GridIntel Substation Design <br/> {new Date().toLocaleDateString()}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-6">
-          <div className="calc-block">
-            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
-              1. BS EN 50341-1 Overhead Clearances ({en50341.inputs.Us_kV} kV @ {en50341.inputs.altitudeM} m)
-            </h2>
-            <table className="pdf-table">
-              <tbody>
-                <tr><td>Fast-Front Del / Dpp</td><td className="font-mono font-bold">{en50341.fastFront.Del_m.toFixed(3)} m / {en50341.fastFront.Dpp_m.toFixed(3)} m</td></tr>
-                <tr><td>Slow-Front Del / Dpp</td><td className="font-mono">{en50341.slowFront.applicable ? `${en50341.slowFront.Del_m?.toFixed(3)} m / ${en50341.slowFront.Dpp_m?.toFixed(3)} m` : "N/A (Range I)"}</td></tr>
-                <tr><td>Power Frequency D50Hz_p_e / D50Hz_p_p</td><td className="font-mono font-bold">{en50341.powerFrequency.D50Hz_pe_m.toFixed(3)} m / {en50341.powerFrequency.D50Hz_pp_m.toFixed(3)} m</td></tr>
-                <tr><td>Governing Del / Dpp</td><td className="font-mono font-bold">{en50341.governing.Del_m.toFixed(3)} m / {en50341.governing.Dpp_m.toFixed(3)} m</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div className="calc-block">
-            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
-              2. IEEE 1427 Substation &amp; CEA Benchmark ({ieee1427.inputs.nominalVoltageKv} kV @ {ieee1427.inputs.altitudeM} m)
-            </h2>
-            <table className="pdf-table">
-              <tbody>
-                <tr><td>BIL-based P-G / P-P ({ieee1427.inputs.selectedBIL_kV} kV)</td><td className="font-mono">{ieee1427.bilClearances.Sp_g_m.toFixed(2)} m / {ieee1427.bilClearances.Sp_p_m.toFixed(2)} m</td></tr>
-                <tr><td>BSL-based P-G / P-P (Site Altitude)</td><td className="font-mono">{ieee1427.bslPhaseToGround.SLG_alt_m.toFixed(2)} m / {ieee1427.bslPhaseToPhase.Spp_alt_m.toFixed(2)} m</td></tr>
-                <tr><td>IEEE 1427 Governing P-G / P-P</td><td className="font-mono font-bold">{ieee1427.governing.Spg_m.toFixed(2)} m / {ieee1427.governing.Spp_m.toFixed(2)} m</td></tr>
-                <tr><td>CEA Schedule-2 Statutory P-E / P-P</td><td className="font-mono">{ceaBenchmark.ceaSpec.phaseToEarth.conductorStructure.toFixed(2)} m / {ceaBenchmark.ceaSpec.phaseToPhase.conductorConductor.toFixed(2)} m</td></tr>
-                <tr><td>Recommended Design P-E / P-P</td><td className="font-mono font-bold">{ceaBenchmark.recommendedDesignPhaseToEarth_m.toFixed(2)} m / {ceaBenchmark.recommendedDesignPhaseToPhase_m.toFixed(2)} m</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function LightningReportTemplate({
   results,
