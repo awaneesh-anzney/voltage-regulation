@@ -13,6 +13,7 @@ import type { EarthmatResult } from "@/lib/earthmatEngine";
 import { evaluateEarthmatFaultLinkStatus } from "@/lib/earthmatFaultLink";
 import { EarthmatReportTemplate } from "@/components/v2/reports/EarthmatReportTemplate";
 import { AirClearancesReportTemplate } from "@/components/v2/reports/AirClearancesReportTemplate";
+import { LightningReportTemplate } from "@/components/v2/reports/LightningReportTemplate";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 
@@ -167,7 +168,13 @@ export function ReportModule({ project, scResults, faultResults, sagResults, air
     );
   }
   if (activeReport === "lightning" && lightningResults) {
-    return <LightningReportTemplate results={lightningResults} onBack={() => setActiveReport("dashboard")} />;
+    return (
+      <LightningReportTemplate
+        results={lightningResults}
+        projectName={project.projectName}
+        onBack={() => setActiveReport("dashboard")}
+      />
+    );
   }
   if (activeReport === "reactorclearances" && reactorResults) {
     return <ReactorReportTemplate results={reactorResults} onBack={() => setActiveReport("dashboard")} />;
@@ -1346,114 +1353,7 @@ function SagTensionReportTemplate({ inputs, results, onBack }: { inputs: SagTens
 
 
 
-function LightningReportTemplate({
-  results,
-  onBack,
-}: {
-  results: LightningUnifiedResult;
-  onBack: () => void;
-}) {
-  const { ieee998, iec62305 } = results;
-  return (
-    <div className="w-full h-full relative">
-      <div className="absolute top-4 right-4 flex items-center gap-3 print:hidden z-10">
-        <button onClick={onBack} className="px-4 py-2 rounded-lg bg-card border border-border text-[12px] font-bold text-foreground hover:bg-accent transition-colors">
-          Back to Dashboard
-        </button>
-        <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-cyan-600 text-[12px] font-bold text-white hover:bg-cyan-700 transition-colors">
-          Print PDF Again
-        </button>
-      </div>
 
-      <style dangerouslySetInnerHTML={{__html: `
-        @media print {
-          body * { visibility: hidden; }
-          #report-print-area, #report-print-area * { visibility: visible; }
-          #report-print-area { position: relative !important; left: 0; top: 0; width: 100%; background: white !important; color: black !important; }
-          html, body, main, section, div { height: auto !important; min-height: auto !important; max-height: none !important; overflow: visible !important; }
-          @page { size: A4 landscape; margin: 12mm 15mm; }
-          .pdf-table, .calc-block { break-inside: avoid; page-break-inside: avoid; }
-          .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-          .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 4px 6px; text-align: left; font-size: 11px; }
-          .pdf-table th { background: #f0f0f0; font-weight: bold; }
-        }
-      `}} />
-
-      <div id="report-print-area" className="w-full bg-white text-black min-h-screen font-sans text-[13px] leading-tight print:block p-6">
-        <div className="flex justify-between items-end border-b-2 border-black pb-2 mb-6">
-          <div>
-            <h1 className="text-2xl font-black uppercase tracking-tight m-0 p-0 leading-none">
-              Direct Stroke Lightning Protection (DSLP) Report
-            </h1>
-            <p className="text-[11px] font-bold mt-1 text-gray-600">
-              {ieee998.inputs.nominalVoltageKv} kV Outdoor Switchyard (IEEE Std 998-1996) &amp; Control Building Risk (IEC 62305-2/3)
-            </p>
-            <p className="text-[10px] italic mt-1 text-gray-600">
-              Mode: {ieee998.inputs.calculationMode} · Worst-case verification status: {results.overallWorstCaseVerification}
-            </p>
-          </div>
-          <div className="text-right text-[10px] uppercase font-bold text-gray-500">
-            GridIntel Substation Design <br/> {new Date().toLocaleDateString()}
-          </div>
-        </div>
-
-        <div className="space-y-5">
-          <div className="calc-block">
-            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
-              1. Outdoor Switchyard Rolling Sphere Summary (BIL = {ieee998.inputs.bil_kV} kV, H_eff = {ieee998.effectiveShieldHeight_m.toFixed(2)} m, k = {ieee998.kFactorUsed.toFixed(1)})
-            </h2>
-            <table className="pdf-table">
-              <thead>
-                <tr>
-                  <th>Target Conductor / Equipment</th>
-                  <th>Bundle</th>
-                  <th>Height A</th>
-                  <th>Rc (m)</th>
-                  <th>Zs (Ω)</th>
-                  <th>Is (kA)</th>
-                  <th>Strike Dist S (m)</th>
-                  <th>Max X = 2L (m)</th>
-                  <th>Actual X (m)</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ieee998.targetResults.map((tr) => (
-                  <tr key={tr.target.id}>
-                    <td>{tr.target.name}</td>
-                    <td className="font-mono">{tr.target.nSubConductors}</td>
-                    <td className="font-mono">{tr.target.heightAboveFgl_m.toFixed(2)} m</td>
-                    <td className="font-mono">{tr.Rc_corona_m.toFixed(5)}</td>
-                    <td className="font-mono">{tr.Zs_ohm.toFixed(2)}</td>
-                    <td className="font-mono">{tr.Is_kA.toFixed(3)}</td>
-                    <td className="font-mono font-bold">{tr.S_strikeDistance_m.toFixed(2)}</td>
-                    <td className="font-mono font-bold">{tr.X_maxAllowableSpacing_m.toFixed(2)}</td>
-                    <td className="font-mono">{tr.target.actualShieldSpacing_m.toFixed(1)}</td>
-                    <td className="font-bold">{tr.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="calc-block">
-            <h2 className="text-base font-bold mb-2 uppercase border-b border-gray-300">
-              2. Control Building Risk Assessment — {iec62305.inputs.buildingName}
-            </h2>
-            <table className="pdf-table">
-              <tbody>
-                <tr><td>Dimensions (L × W × H) / Collection Area AD</td><td className="font-mono">{iec62305.inputs.length_m} × {iec62305.inputs.width_m} × {iec62305.inputs.height_m} m / {iec62305.AD_m2.toFixed(2)} m²</td></tr>
-                <tr><td>Ground Flash Density NG / Dangerous Events ND</td><td className="font-mono">{iec62305.NG_perKm2Yr.toFixed(2)} /km²/yr / {iec62305.ND_perYr.toFixed(6)} /yr</td></tr>
-                <tr><td>Risk Components RA / RB / Total R1</td><td className="font-mono font-bold">{iec62305.RA.toExponential(4)} / {iec62305.RB.toExponential(4)} / {iec62305.R1_unprotected.toExponential(4)} (RT = {iec62305.inputs.tolerableRisk_RT.toExponential(1)})</td></tr>
-                <tr><td>Recommended LPS Class &amp; Down Conductors</td><td className="font-mono font-bold">Class {iec62305.appliedLpsClass} · {iec62305.minDownConductors} Nos. (Perimeter {iec62305.perimeter_m.toFixed(1)} m @ {iec62305.downConductorSpacing_m ?? "—"} m)</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ─── Air-Core Reactors PDF Print Template ───
 function ReactorReportTemplate({

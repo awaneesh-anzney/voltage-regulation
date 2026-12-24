@@ -189,6 +189,14 @@ export interface Iec62305BuildingResult {
   NM_perYr: number;
   PA: number;
   PB: number;
+  PB_applied: number;
+  rt: number;
+  LT: number;
+  rp: number;
+  rf: number;
+  hz: number;
+  LF: number;
+  occupancyFactor: number;
   LA: number;
   LB: number;
   RA: number;
@@ -196,6 +204,7 @@ export interface Iec62305BuildingResult {
   RM: number;
   R1_unprotected: number;
   R1_withSelectedLps: number;
+  R1_withAppliedLps: number;
   isProtectionStrictlyRequired: boolean;
   appliedLpsClass: LpsClass;
   perimeter_m: number;
@@ -772,6 +781,14 @@ export function computeIec62305BuildingRisk(
     NM_perYr,
     PA: PA_unprotected,
     PB: PB_unprotected,
+    PB_applied: lpsSpec.PB,
+    rt,
+    LT,
+    rp,
+    rf,
+    hz,
+    LF,
+    occupancyFactor: timeAndOccupancy,
     LA,
     LB,
     RA,
@@ -779,6 +796,7 @@ export function computeIec62305BuildingRisk(
     RM,
     R1_unprotected,
     R1_withSelectedLps,
+    R1_withAppliedLps: R1_withApplied,
     isProtectionStrictlyRequired,
     appliedLpsClass,
     perimeter_m,
