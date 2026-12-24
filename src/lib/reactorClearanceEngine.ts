@@ -177,6 +177,7 @@ export interface ReactorClearanceCheckResult {
 export interface ReactorConnectionAuditResult {
   terminalMaxTemp_C: number;
   terminalMaxRise_C: number;
+  effectiveAllowableRise_C: number;
   requiredCable_MCM: number;
   requiredCable_mm2: number;
   requiredBusbar_in2: number;
@@ -495,7 +496,7 @@ export function computeReactorClearances(
   } else if (input.leadRouting === "opposite_sides") {
     effectiveCurrentForSelectedRouting_A_rms = analyticalLoopCurrent_A_rms * 0.25;
     warnings.push(
-      "Opposite-sides lead bolting creates a partial flux-linking loop (~25% higher terminal temperature rise per Table 1). Stack leads on one face axially."
+      "Opposite-sides lead bolting creates a partial flux-linking loop (~25% higher terminal temperature rise in benchmark measurements). Stack leads on one face axially."
     );
   } else {
     // Radial routing reduces perpendicular flux linkage by ~99% (only minor axial misalignment loop remains)
@@ -783,6 +784,7 @@ export function computeReactorClearances(
     connection: {
       terminalMaxTemp_C: tempSpec.maxTemp_C,
       terminalMaxRise_C: tempSpec.maxRise_C,
+      effectiveAllowableRise_C,
       requiredCable_MCM,
       requiredCable_mm2,
       requiredBusbar_in2,
