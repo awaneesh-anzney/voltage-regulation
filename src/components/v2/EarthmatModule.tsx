@@ -24,6 +24,7 @@ import {
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
 import { StaleWarning } from "@/components/v2/TrustWidgets";
+import { SolverAuditModeToggle } from "@/components/v2/SolverAuditModeToggle";
 import type { EarthmatFaultLinkStatus } from "@/lib/earthmatFaultLink";
 
 export function getDefaultEarthmatInputs(): EarthmatInput {
@@ -1146,53 +1147,27 @@ export function EarthmatInspector({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-              Solver Audit Mode
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  {
-                    id: "physics" as const,
-                    label: "Rigorous Physics",
-                    align: "left-0",
-                    heading: "Strict IEEE Std 80-2000 Mode",
-                    body: "Uses corrected Eq. 79 decrement exp(-2*tf/tau), exact Table-1 conductor constants (CCS 40/30/20, Al grades), and full complex symmetrical-component DLG current.",
-                  },
-                  {
-                    id: "reproduction" as const,
-                    label: "PDF Reproduction",
-                    align: "right-0",
-                    heading: "Excel Workbook Verification",
-                    body: "Reproduces the 19-page IEEE 80 Excel workbook outputs (50 kg pp. 8–10 & 70 kg pp. 12–19: Em 1021.50 V / 631.08 V, Rg 0.52 ohm) with explicit APPROXIMATE tags.",
-                  },
-                ]
-              ).map((m) => (
-                <div key={m.id} className="relative group">
-                  <button
-                    type="button"
-                    onClick={() => setSolverMode(m.id)}
-                    title={`${m.heading}: ${m.body}`}
-                    className={`w-full py-1.5 px-2.5 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
-                      currentMode === m.id
-                        ? "bg-blue-500/15 border-blue-500/50 text-blue-400"
-                        : "bg-card border-border text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                  <div
-                    role="tooltip"
-                    className={`absolute ${m.align} top-full mt-1.5 w-60 p-2.5 rounded-xl bg-popover border border-border shadow-xl z-50 pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-150`}
-                  >
-                    <div className="text-[11px] font-bold text-foreground mb-1">{m.heading}</div>
-                    <div className="text-[10px] text-muted-foreground leading-relaxed">{m.body}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <SolverAuditModeToggle<"physics" | "reproduction">
+            activeMode={currentMode}
+            onChange={setSolverMode}
+            accent="blue"
+            options={[
+              {
+                id: "physics",
+                label: "Rigorous Physics",
+                align: "left-0",
+                heading: "Strict IEEE Std 80-2000 Mode",
+                body: "Uses corrected Eq. 79 decrement exp(-2*tf/tau), exact Table-1 conductor constants (CCS 40/30/20, Al grades), and full complex symmetrical-component DLG current.",
+              },
+              {
+                id: "reproduction",
+                label: "PDF Reproduction",
+                align: "right-0",
+                heading: "Excel Workbook Verification",
+                body: "Reproduces the 19-page IEEE 80 Excel workbook outputs (50 kg pp. 8–10 & 70 kg pp. 12–19: Em 1021.50 V / 631.08 V, Rg 0.52 ohm) with explicit APPROXIMATE tags.",
+              },
+            ]}
+          />
         </Section>
 
         {/* Section 1: System & Fault Current */}

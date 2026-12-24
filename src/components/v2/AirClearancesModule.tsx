@@ -22,6 +22,7 @@ import {
 } from "@/lib/airClearancesEngine";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
+import { SolverAuditModeToggle } from "@/components/v2/SolverAuditModeToggle";
 
 // ─── Shared Focus-Managed Number Input ───
 function InputField({
@@ -175,53 +176,27 @@ export function AirClearancesInspector({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-              Solver Audit Mode
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  {
-                    id: "physics" as const,
-                    label: "Rigorous Physics",
-                    align: "left-0",
-                    heading: "Real Client & Engineering Design",
-                    body: "Uses exact air density δ = exp(-A/8.6) and physical exponents m (e.g. 230 kV @ 2000 m gives S_LG = 1.53 m). Use this default mode for project design.",
-                  },
-                  {
-                    id: "reproduction" as const,
-                    label: "PDF Reproduction",
-                    align: "right-0",
-                    heading: "Manager PDF Benchmark Audit",
-                    body: "Applies IEEE 1427 tutorial slide effective factors at 2000 m (0.820 P-G, 0.811 P-P) to reproduce printed values (1.69 m & ~1.98 m) with an Approximate audit warning.",
-                  },
-                ]
-              ).map((m) => (
-                <div key={m.id} className="relative group">
-                  <button
-                    type="button"
-                    onClick={() => setModeBoth(m.id)}
-                    title={`${m.heading}: ${m.body}`}
-                    className={`w-full py-1.5 px-2.5 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
-                      ieee1427.calculationMode === m.id
-                        ? "bg-blue-500/15 border-blue-500/50 text-blue-400"
-                        : "bg-card border-border text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                  <div
-                    role="tooltip"
-                    className={`absolute ${m.align} top-full mt-1.5 w-60 p-2.5 rounded-xl bg-popover border border-border shadow-xl z-50 pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-150`}
-                  >
-                    <div className="text-[11px] font-bold text-foreground mb-1">{m.heading}</div>
-                    <div className="text-[10px] text-muted-foreground leading-relaxed">{m.body}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <SolverAuditModeToggle<CalculationMode>
+            activeMode={ieee1427.calculationMode}
+            onChange={setModeBoth}
+            accent="blue"
+            options={[
+              {
+                id: "physics",
+                label: "Rigorous Physics",
+                align: "left-0",
+                heading: "Real Client & Engineering Design",
+                body: "Uses exact air density δ = exp(-A/8.6) and physical exponents m (e.g. 230 kV @ 2000 m gives S_LG = 1.53 m). Use this default mode for project design.",
+              },
+              {
+                id: "reproduction",
+                label: "PDF Reproduction",
+                align: "right-0",
+                heading: "Manager PDF Benchmark Audit",
+                body: "Applies IEEE 1427 tutorial slide effective factors at 2000 m (0.820 P-G, 0.811 P-P) to reproduce printed values (1.69 m & ~1.98 m) with an Approximate audit warning.",
+              },
+            ]}
+          />
         </Section>
 
         {/* BS EN 50341-1 Parameters */}
