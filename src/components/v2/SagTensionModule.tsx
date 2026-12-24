@@ -4,7 +4,7 @@ import { useState, useMemo, Fragment } from "react";
 import {
   Cable, Settings2, BarChart3, ChevronDown, ChevronRight,
   AlertTriangle, CheckCircle2, XCircle, ArrowRight, Thermometer,
-  FileText, Sliders, Printer
+  FileText, FileSpreadsheet, Sliders, Printer
 } from "lucide-react";
 import { computeSagTension } from "@/lib/sagTensionEngine";
 import type { SagTensionInputs, SagTensionResults } from "@/lib/sagTensionEngine";
@@ -682,11 +682,25 @@ export function SagTensionCanvas({ inputs, results, onFeedToSCForces }: {
 }) {
   const [tab, setTab] = useState<CanvasTab>("results");
   const [selectedTemp, setSelectedTemp] = useState<number>(results.sagTable[0]?.temperature_C ?? 32);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadSagTensionExcel } = await import("@/lib/export/sagTensionExcelExport");
+      await downloadSagTensionExcel(inputs, results);
+    } catch (err) {
+      console.error("Failed to export Sag-Tension Excel:", err);
+      alert("Failed to generate Excel workbook (.xlsx).");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   return (
     <div className="p-6 space-y-5 max-w-7xl mx-auto pb-20">
       {/* Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
             <Cable className="w-5 h-5 text-teal-500" />
@@ -696,14 +710,25 @@ export function SagTensionCanvas({ inputs, results, onFeedToSCForces }: {
             IS 802 / IEC 60826 catenary sag-tension with change-of-state equation
           </p>
         </div>
-        {onFeedToSCForces && (
-          <button onClick={() => onFeedToSCForces({
-            fst_kg: results.staticTension_kg, span_m: inputs.span_m, conductorName: inputs.conductorName
-          })}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-semibold text-teal-300 bg-teal-500/10 border border-teal-500/20 hover:bg-teal-500/20 transition-all cursor-pointer">
-            Use F_st in SC Forces <ArrowRight className="w-3.5 h-3.5" />
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onFeedToSCForces && (
+            <button onClick={() => onFeedToSCForces({
+              fst_kg: results.staticTension_kg, span_m: inputs.span_m, conductorName: inputs.conductorName
+            })}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-semibold text-teal-300 bg-teal-500/10 border border-teal-500/20 hover:bg-teal-500/20 transition-all cursor-pointer">
+              Use F_st in SC Forces <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[12px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
           </button>
-        )}
+        </div>
       </div>
 
       {/* Info Strip */}

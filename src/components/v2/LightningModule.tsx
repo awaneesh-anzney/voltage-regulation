@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import {
   CloudLightning, Settings2, AlertTriangle, CheckCircle2, XCircle,
   ShieldCheck, Activity, RotateCcw, ChevronDown, ChevronRight,
-  Plus, Trash2, Building2, FileText, Layers, Link2
+  Plus, Trash2, Building2, FileText, FileSpreadsheet, Layers, Link2
 } from "lucide-react";
 import {
   computeUnifiedLightningProtection,
@@ -585,12 +585,26 @@ export function LightningCanvas({
 }) {
   const [tab, setTab] = useState<CanvasTab>("switchyard");
   const [selectedVisualIdx, setSelectedVisualIdx] = useState(0);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   const result = useMemo(() => computeUnifiedLightningProtection(inputs), [inputs]);
   const { ieee998, iec62305, traceRows } = result;
   const allWarnings = [...ieee998.warnings, ...iec62305.warnings];
   const safeVisualIdx = Math.min(selectedVisualIdx, Math.max(0, ieee998.targetResults.length - 1));
   const visualTargetResult = ieee998.targetResults[safeVisualIdx];
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadLightningExcel } = await import("@/lib/export/lightningExcelExport");
+      await downloadLightningExcel(result);
+    } catch (err) {
+      console.error("Failed to export Lightning Excel:", err);
+      alert("Failed to generate Excel workbook (.xlsx).");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   return (
     <div className="p-6 space-y-5 max-w-7xl mx-auto pb-24">
@@ -612,15 +626,26 @@ export function LightningCanvas({
           </p>
         </div>
 
-        {onSyncBilFromClearances && linkedBilKv && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onSyncBilFromClearances && linkedBilKv && (
+            <button
+              onClick={onSyncBilFromClearances}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-[12px] font-semibold text-teal-300 bg-teal-500/10 border border-teal-500/25 hover:bg-teal-500/20 transition-all cursor-pointer shrink-0"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              <span>Sync {linkedVoltageKv} kV / {linkedBilKv} kV BIL from Air Clearances</span>
+            </button>
+          )}
           <button
-            onClick={onSyncBilFromClearances}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-[12px] font-semibold text-teal-300 bg-teal-500/10 border border-teal-500/25 hover:bg-teal-500/20 transition-all cursor-pointer shrink-0"
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[12px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
           >
-            <Link2 className="w-3.5 h-3.5" />
-            <span>Sync {linkedVoltageKv} kV / {linkedBilKv} kV BIL from Air Clearances</span>
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
           </button>
-        )}
+        </div>
       </div>
 
       {/* Top 4 KPIs */}

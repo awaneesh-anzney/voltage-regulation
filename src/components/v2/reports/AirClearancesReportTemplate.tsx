@@ -6,6 +6,7 @@ import { buildAirClearancesReportData } from "./airClearancesReportData";
 import { DocumentControl } from "./DocumentControl";
 import { DraftDisclaimerFooter, DraftDisclaimerHeader } from "./DraftDisclaimer";
 import { InputTable } from "./InputTable";
+import { ReportShell } from "./ReportShell";
 import { StepBlock } from "./StepBlock";
 import { VerificationTable } from "./VerificationTable";
 import { WarningsBlock } from "./WarningsBlock";
@@ -105,173 +106,44 @@ export function AirClearancesReportTemplate({
   projectName?: string;
   onBack: () => void;
 }) {
-  const [showMetaEditor, setShowMetaEditor] = useState(false);
-  const [docProject, setDocProject] = useState(
-    projectName || `${results.ieee1427.inputs.nominalVoltageKv} kV Substation Air Clearances Study`
-  );
-  const [docNumber, setDocNumber] = useState(
-    `GI-AC-${Math.round(results.ieee1427.inputs.nominalVoltageKv)}KV-001`
-  );
-  const [revision, setRevision] = useState("0");
-  const [preparedBy, setPreparedBy] = useState("GridIntel Engineer");
-  const [checkedBy, setCheckedBy] = useState("Lead Electrical Engineer");
-  const [approvedBy, setApprovedBy] = useState("Pending Review");
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [docMeta, setDocMeta] = useState({
+    projectName:
+      projectName || `${results.ieee1427.inputs.nominalVoltageKv} kV Substation Air Clearances Study`,
+    docNumber: `GI-AC-${Math.round(results.ieee1427.inputs.nominalVoltageKv)}KV-001`,
+    revision: "0",
+    preparedBy: "GridIntel Engineer",
+    checkedBy: "Lead Electrical Engineer",
+    approvedBy: "Pending Review",
+  });
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadAirClearancesExcel } = await import("@/lib/export/airClearancesExcelExport");
+      await downloadAirClearancesExcel(results, docMeta);
+    } catch (err) {
+      console.error("Failed to export Air Clearances Excel workbook:", err);
+      alert("Failed to generate Excel workbook (.xlsx). Please check console details.");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   const reportData = useMemo(
-    () =>
-      buildAirClearancesReportData(results, {
-        projectName: docProject,
-        docNumber,
-        revision,
-        preparedBy,
-        checkedBy,
-        approvedBy,
-      }),
-    [results, docProject, docNumber, revision, preparedBy, checkedBy, approvedBy]
+    () => buildAirClearancesReportData(results, docMeta),
+    [results, docMeta]
   );
 
   return (
-    <div className="w-full h-full relative">
-      {/* Screen-only toolbar & Document Control metadata editor */}
-      <div className="bg-card border-b border-border px-6 py-3 print:hidden space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onBack}
-              className="px-3.5 py-1.5 rounded-lg bg-card border border-border text-[12px] font-bold text-foreground hover:bg-accent transition-colors cursor-pointer"
-            >
-              Back to Dashboard
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMetaEditor((v) => !v)}
-              className="px-3.5 py-1.5 rounded-lg bg-accent/60 border border-border text-[12px] font-semibold text-foreground hover:bg-accent transition-colors cursor-pointer"
-            >
-              {showMetaEditor ? "Hide Doc Header Fields" : "Edit Doc Header"}
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-4 py-1.5 rounded-lg bg-blue-600 text-[12px] font-bold text-white hover:bg-blue-700 transition-colors cursor-pointer"
-          >
-            Print / Save A4 PDF
-          </button>
-        </div>
-
-        {showMetaEditor && (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-border text-[11px]">
-            <div>
-              <label className="block text-muted-foreground font-semibold mb-1">Project Name</label>
-              <input
-                type="text"
-                value={docProject}
-                onChange={(e) => setDocProject(e.target.value)}
-                className="w-full bg-background border border-border rounded px-2 py-1 text-foreground"
-              />
-            </div>
-            <div>
-              <label className="block text-muted-foreground font-semibold mb-1">Document No.</label>
-              <input
-                type="text"
-                value={docNumber}
-                onChange={(e) => setDocNumber(e.target.value)}
-                className="w-full bg-background border border-border rounded px-2 py-1 font-mono text-foreground"
-              />
-            </div>
-            <div>
-              <label className="block text-muted-foreground font-semibold mb-1">Revision</label>
-              <input
-                type="text"
-                value={revision}
-                onChange={(e) => setRevision(e.target.value)}
-                className="w-full bg-background border border-border rounded px-2 py-1 font-mono text-foreground"
-              />
-            </div>
-            <div>
-              <label className="block text-muted-foreground font-semibold mb-1">Prepared By</label>
-              <input
-                type="text"
-                value={preparedBy}
-                onChange={(e) => setPreparedBy(e.target.value)}
-                className="w-full bg-background border border-border rounded px-2 py-1 text-foreground"
-              />
-            </div>
-            <div>
-              <label className="block text-muted-foreground font-semibold mb-1">Checked By</label>
-              <input
-                type="text"
-                value={checkedBy}
-                onChange={(e) => setCheckedBy(e.target.value)}
-                className="w-full bg-background border border-border rounded px-2 py-1 text-foreground"
-              />
-            </div>
-            <div>
-              <label className="block text-muted-foreground font-semibold mb-1">Approved By</label>
-              <input
-                type="text"
-                value={approvedBy}
-                onChange={(e) => setApprovedBy(e.target.value)}
-                className="w-full bg-background border border-border rounded px-2 py-1 text-foreground"
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `
-            @media print {
-              body * { visibility: hidden; }
-              #report-print-area, #report-print-area * { visibility: visible; }
-              #report-print-area {
-                position: relative !important;
-                left: 0; top: 0; width: 100%;
-                background: white !important;
-                color: black !important;
-              }
-              html, body, main, section, div {
-                height: auto !important;
-                min-height: auto !important;
-                max-height: none !important;
-                overflow: visible !important;
-              }
-              @page { size: A4 portrait; margin: 12mm; }
-              .calc-block, .pdf-table { break-inside: avoid; page-break-inside: avoid; }
-              .pdf-table, .pdf-trace-table {
-                width: 100%;
-                border-collapse: collapse;
-                margin-bottom: 12px;
-              }
-              .pdf-table th, .pdf-table td,
-              .pdf-trace-table th, .pdf-trace-table td {
-                border: 1px solid #111827;
-                padding: 4px 6px;
-                text-align: left;
-                font-size: 10.5px;
-              }
-              .pdf-table th, .pdf-trace-table th {
-                background: #f3f4f6 !important;
-                font-weight: 700;
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-              }
-              .pdf-trace-table { break-inside: auto; }
-              .pdf-trace-table thead { display: table-header-group; }
-              .pdf-trace-table tr { break-inside: avoid; page-break-inside: avoid; }
-            }
-          `,
-        }}
-      />
-
-      {/* A4 Sheet Surface */}
-      <div className="bg-muted/20 p-6 print:p-0 print:bg-white">
-        <div
-          id="report-print-area"
-          className="bg-white text-black font-sans max-w-[960px] mx-auto p-8 border border-border shadow-sm print:border-none print:shadow-none print:max-w-none print:p-0 leading-snug"
-        >
+    <ReportShell
+      meta={docMeta}
+      onMetaChange={(patch) => setDocMeta((prev) => ({ ...prev, ...patch }))}
+      onBack={onBack}
+      onExportExcel={handleExportExcel}
+      isExportingExcel={isExportingExcel}
+      printButtonClassName="bg-purple-600 hover:bg-purple-700"
+    >
           <DraftDisclaimerHeader
             methodologyNote="This air clearances and insulation coordination dossier is generated from the GridIntel BS EN 50341-1 / IEEE Std 1427 / CEA Schedule-2 solver."
           />
@@ -297,7 +169,7 @@ export function AirClearancesReportTemplate({
             <h2 className="text-[14px] font-bold uppercase border-b border-black pb-1 mb-2 text-black">
               3. EN 50341-1 Complete Gap Configuration Matrix (m)
             </h2>
-            <table className="pdf-table">
+            <table className="pdf-table pdf-table-compact">
               <thead>
                 <tr>
                   <th>Gap Configuration</th>
@@ -390,8 +262,6 @@ export function AirClearancesReportTemplate({
             docNumber={reportData.meta.docNumber}
             revision={reportData.meta.revision}
           />
-        </div>
-      </div>
-    </div>
+    </ReportShell>
   );
 }

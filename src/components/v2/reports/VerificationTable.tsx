@@ -43,9 +43,9 @@ export function VerificationTable({
           {rows.map((row, idx) => (
             <tr key={row.key}>
               <td className="font-mono text-center">{idx + 1}</td>
-              <td className="font-medium">{row.name}</td>
-              <td className="font-mono">{row.symbol}</td>
-              <td className="font-mono font-bold">
+              <td className="font-medium break-words">{row.name}</td>
+              <td className="font-mono break-words">{row.symbol}</td>
+              <td className="font-mono font-bold break-words">
                 {row.applicable ? `${row.computedValue} ${row.unit}`.trim() : "N/A"}
               </td>
               <td className="font-mono text-[9px] break-all">{row.refId}</td>

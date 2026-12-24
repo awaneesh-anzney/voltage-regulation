@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import {
   ShieldAlert, Settings2, ChevronDown, ChevronRight, Zap,
   AlertTriangle, ArrowRight, BookOpen, Link2,
-  BarChart3, FileText
+  BarChart3, FileText, FileSpreadsheet
 } from "lucide-react";
 import { calculateFaults } from "@/lib/faultSolver";
 import type { FaultInput, FaultResults } from "@/lib/faultSolver";
@@ -1010,6 +1010,21 @@ export function FaultCanvas({ inputs, results, onFeedToSCForces, onFeedToEarthma
   onFeedToEarthmat?: () => void;
 }) {
   const [tab, setTab] = useState<CanvasTab>("results");
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+
+  const handleExportExcel = async () => {
+    if (!results) return;
+    setIsExportingExcel(true);
+    try {
+      const { downloadFaultExcel } = await import("@/lib/export/faultExcelExport");
+      await downloadFaultExcel(inputs, results);
+    } catch (err) {
+      console.error("Failed to export Fault Excel:", err);
+      alert("Failed to generate Excel workbook (.xlsx).");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   // Validate inputs for warning highlights
   const validationError = useMemo(() => {
@@ -1027,14 +1042,27 @@ export function FaultCanvas({ inputs, results, onFeedToSCForces, onFeedToEarthma
   return (
     <div className="p-6 space-y-5 max-w-7xl mx-auto pb-20">
       {/* Header */}
-      <div>
-        <h1 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
-          <ShieldAlert className="w-5 h-5 text-blue-500" />
-          Fault Analysis — IEC 60909
-        </h1>
-        <p className="text-[13px] text-muted-foreground mt-1.5 max-w-2xl">
-          Short-circuit current calculation with sequence impedance networks. Computes initial, peak, breaking, and thermal equivalent currents.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
+            <ShieldAlert className="w-5 h-5 text-blue-500" />
+            Fault Analysis — IEC 60909
+          </h1>
+          <p className="text-[13px] text-muted-foreground mt-1.5 max-w-2xl">
+            Short-circuit current calculation with sequence impedance networks. Computes initial, peak, breaking, and thermal equivalent currents.
+          </p>
+        </div>
+        {results && (
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[12px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
+          </button>
+        )}
       </div>
 
       {/* Input validation banners */}

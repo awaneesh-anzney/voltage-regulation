@@ -17,33 +17,39 @@ export function InputTable({
         {sectionNumber}. {sectionTitle}
       </h2>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:grid-cols-2">
+      <div className="space-y-4">
         {groups.map((grp) => (
-          <div key={grp.groupTitle} className="calc-block">
+          <div key={grp.groupTitle} className="calc-block min-w-0 w-full">
             <h3 className="text-[11px] font-bold uppercase tracking-wide text-gray-800 mb-1.5">
               {grp.groupTitle}
             </h3>
             <table className="pdf-table">
+              <colgroup>
+                <col style={{ width: "42%" }} />
+                <col style={{ width: "16%" }} />
+                <col style={{ width: "30%" }} />
+                <col style={{ width: "12%" }} />
+              </colgroup>
               <thead>
                 <tr>
-                  <th style={{ width: "44%" }}>Parameter</th>
-                  <th style={{ width: "16%" }}>Symbol</th>
-                  <th style={{ width: "24%" }}>Value</th>
-                  <th style={{ width: "16%" }}>Unit</th>
+                  <th>Parameter</th>
+                  <th>Symbol</th>
+                  <th>Value</th>
+                  <th>Unit</th>
                 </tr>
               </thead>
               <tbody>
                 {grp.rows.map((row, idx) => (
                   <tr key={`${grp.groupTitle}-${idx}`}>
-                    <td>
-                      <div className="font-medium">{row.parameter}</div>
+                    <td className="break-words">
+                      <div className="font-medium break-words">{row.parameter}</div>
                       {row.notes && (
-                        <div className="text-[9px] text-gray-600">{row.notes}</div>
+                        <div className="text-[9px] text-gray-600 break-words">{row.notes}</div>
                       )}
                     </td>
-                    <td className="font-mono text-[10px]">{row.symbol}</td>
-                    <td className="font-mono font-bold">{row.value}</td>
-                    <td className="font-mono text-[10px]">{row.unit}</td>
+                    <td className="font-mono text-[10px] break-words">{row.symbol}</td>
+                    <td className="font-mono font-bold break-words">{row.value}</td>
+                    <td className="font-mono text-[10px] break-words">{row.unit}</td>
                   </tr>
                 ))}
               </tbody>

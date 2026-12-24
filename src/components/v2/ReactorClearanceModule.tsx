@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import {
   Magnet, Settings2, AlertTriangle, CheckCircle2, XCircle,
   ShieldCheck, Activity, RotateCcw, ChevronDown, ChevronRight,
-  FileText, Layers, Zap, HelpCircle, Flame, Cable
+  FileText, FileSpreadsheet, Layers, Zap, HelpCircle, Flame, Cable
 } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -725,6 +725,20 @@ export function ReactorClearanceCanvas({
   result: ReactorClearanceResult;
 }) {
   const [tab, setTab] = useState<"overview" | "charts" | "checklist" | "trace">("overview");
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadReactorExcel } = await import("@/lib/export/reactorExcelExport");
+      await downloadReactorExcel(result);
+    } catch (err) {
+      console.error("Failed to export Reactor Excel:", err);
+      alert("Failed to generate Excel workbook (.xlsx).");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   const fieldSweep = useMemo(() => computeReactorFieldSweep(inputs, 22), [inputs]);
   const flagSweep = useMemo(() => computeFlagLossThicknessSweep(inputs), [inputs]);
@@ -763,7 +777,18 @@ export function ReactorClearanceCanvas({
             X = {result.reactance_ohm.toFixed(2)} Ω ({result.reactivePower_Mvar_singlePhase.toFixed(2)} Mvar/ph)
           </p>
         </div>
-        <VerificationBadge tag={result.worstCaseVerification} />
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <VerificationBadge tag={result.worstCaseVerification} />
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[11.5px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Near-Field Dipole Guard Banner */}
@@ -1200,7 +1225,18 @@ export function ReactorClearanceCanvas({
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Full Trench / IEEE C57.16 / CEA Equation &amp; Clause Trace
             </span>
-            <VerificationBadge tag={result.worstCaseVerification} />
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <VerificationBadge tag={result.worstCaseVerification} />
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[11.5px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
+          </button>
+        </div>
           </div>
           <div className="divide-y divide-border">
             {result.traceRows.map((row) => (

@@ -35,12 +35,12 @@ export function StepBlock({ step }: { step: ReportStepCalculation }) {
 
       <div className="space-y-1 text-[10.5px]">
         <div className="flex flex-wrap gap-x-2">
-          <span className="font-semibold text-gray-700 min-w-[78px]">Formula:</span>
-          <span className="font-mono text-black">{step.formula}</span>
+          <span className="font-semibold text-gray-700 min-w-[78px] shrink-0">Formula:</span>
+          <span className="font-mono text-black min-w-0 flex-1 break-words">{step.formula}</span>
         </div>
         <div className="flex flex-wrap gap-x-2">
-          <span className="font-semibold text-gray-700 min-w-[78px]">Substitution:</span>
-          <span className="font-mono text-gray-900 break-all">{step.substitution}</span>
+          <span className="font-semibold text-gray-700 min-w-[78px] shrink-0">Substitution:</span>
+          <span className="font-mono text-gray-900 min-w-0 flex-1 break-words">{step.substitution}</span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-200">
           <div className="flex items-baseline gap-2">

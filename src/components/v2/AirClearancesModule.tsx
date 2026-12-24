@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import {
   Maximize2, Settings2, AlertTriangle, CheckCircle2, XCircle,
   Zap, ShieldCheck, Activity, ArrowRight, RotateCcw,
-  ChevronDown, ChevronRight, Mountain, FileText, Layers, HelpCircle
+  ChevronDown, ChevronRight, Mountain, FileText, FileSpreadsheet, Layers, HelpCircle
 } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -466,12 +466,26 @@ export function AirClearancesCanvas({
   }) => void;
 }) {
   const [tab, setTab] = useState<CanvasTab>("en50341");
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   const result = useMemo(() => computeUnifiedAirClearances(inputs), [inputs]);
   const altitudeCurve = useMemo(() => computeAltitudeSensitivityCurve(inputs, 3000, 250), [inputs]);
 
   const { en50341, ieee1427, ceaBenchmark, traceRows } = result;
   const allWarnings = [...en50341.warnings, ...ieee1427.warnings];
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadAirClearancesExcel } = await import("@/lib/export/airClearancesExcelExport");
+      await downloadAirClearancesExcel(result);
+    } catch (err) {
+      console.error("Failed to export Air Clearances Excel:", err);
+      alert("Failed to generate Excel workbook (.xlsx).");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   return (
     <div className="p-6 space-y-5 max-w-7xl mx-auto pb-24">
@@ -493,21 +507,32 @@ export function AirClearancesCanvas({
           </p>
         </div>
 
-        {onFeedToSCForces && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onFeedToSCForces && (
+            <button
+              onClick={() =>
+                onFeedToSCForces({
+                  phaseToPhaseClearanceM: ceaBenchmark.recommendedDesignPhaseToPhase_m,
+                  voltageKv: ieee1427.inputs.nominalVoltageKv,
+                  sourceLabel: `Governing P-P (${ceaBenchmark.recommendedDesignPhaseToPhase_m.toFixed(2)} m @ ${ieee1427.inputs.altitudeM} m)`,
+                })
+              }
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-semibold text-blue-300 bg-blue-500/15 border border-blue-500/25 hover:bg-blue-500/25 transition-all cursor-pointer shrink-0"
+            >
+              <span>Use Clearance in SC Forces</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
-            onClick={() =>
-              onFeedToSCForces({
-                phaseToPhaseClearanceM: ceaBenchmark.recommendedDesignPhaseToPhase_m,
-                voltageKv: ieee1427.inputs.nominalVoltageKv,
-                sourceLabel: `Governing P-P (${ceaBenchmark.recommendedDesignPhaseToPhase_m.toFixed(2)} m @ ${ieee1427.inputs.altitudeM} m)`,
-              })
-            }
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-semibold text-blue-300 bg-blue-500/15 border border-blue-500/25 hover:bg-blue-500/25 transition-all cursor-pointer shrink-0"
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[12px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
           >
-            <span>Use Clearance in SC Forces</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
           </button>
-        )}
+        </div>
       </div>
 
       {/* Top KPI Cards */}

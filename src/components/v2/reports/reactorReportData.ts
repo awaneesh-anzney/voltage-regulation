@@ -88,6 +88,12 @@ export function buildReactorReportData(
     overallVerdictTone,
   };
 
+  const fmtToken = (raw: string) =>
+    raw
+      .split("_")
+      .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.slice(1) : w))
+      .join(" ");
+
   const inputGroups: ReportInputGroup[] = [
     {
       groupTitle: "1.1 Air-Core Reactor Electrical & Physical Geometry",
@@ -95,7 +101,7 @@ export function buildReactorReportData(
         {
           parameter: "Reactor Application & Nominal Voltage",
           symbol: "Type / V_n",
-          value: `${inputs.reactorType} / ${inputs.nominalVoltageKv}`,
+          value: `${fmtToken(inputs.reactorType)} / ${inputs.nominalVoltageKv}`,
           unit: "kV",
         },
         {
@@ -157,13 +163,13 @@ export function buildReactorReportData(
         {
           parameter: "Lead Routing & Provided Conductor Area",
           symbol: "Route / Prov.",
-          value: `${inputs.leadRouting} (${inputs.connectionMedium === "cable" ? `${inputs.providedCableTotal_MCM} MCM` : `${inputs.providedBusbarArea_mm2} mm²`})`,
+          value: `${fmtToken(inputs.leadRouting)} (${inputs.connectionMedium === "cable" ? `${inputs.providedCableTotal_MCM} MCM` : `${inputs.providedBusbarArea_mm2} mm²`})`,
           unit: "-",
         },
         {
           parameter: "Support Stand, Rebar Grid & Fence Mitigation",
           symbol: "Grounding Scheme",
-          value: `${inputs.supportGrounding} / ${inputs.rebarMitigation} / ${inputs.fenceMitigation} (${inputs.fenceGroundInterval_m} m)`,
+          value: `${fmtToken(inputs.supportGrounding)} / ${fmtToken(inputs.rebarMitigation)} / ${fmtToken(inputs.fenceMitigation)} (${inputs.fenceGroundInterval_m} m)`,
           unit: "-",
         },
       ],

@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import {
-  ShieldAlert, Settings2, BarChart3, FileText, LineChart,
+  ShieldAlert, Settings2, BarChart3, FileText, FileSpreadsheet, LineChart,
   SlidersHorizontal, AlertTriangle,
   Zap, Link2, ChevronDown, ChevronRight
 } from "lucide-react";
@@ -376,14 +376,28 @@ export function SCForcesCanvas({ inputs, results }: {
   onViewReport?: () => void;
 }) {
   const [tab, setTab] = useState<CanvasTab>("results");
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
   const trace = useMemo(() => results ? buildEngineTrace(inputs, results) : null, [inputs, results]);
   
   if (!results || !trace) return null;
 
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadSCForcesExcel } = await import("@/lib/export/scForcesExcelExport");
+      await downloadSCForcesExcel(inputs, results);
+    } catch (err) {
+      console.error("Failed to export SC Forces Excel:", err);
+      alert("Failed to generate Excel workbook (.xlsx).");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
+
   return (
     <div className="p-6 space-y-5 max-w-7xl mx-auto pb-20">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-blue-500" />
@@ -393,6 +407,15 @@ export function SCForcesCanvas({ inputs, results }: {
             IEC 60865-1 / IEC 61936-1 compliant analysis for flexible conductors. Structural consequence analysis of fault currents on transmission line spans.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => void handleExportExcel()}
+          disabled={isExportingExcel}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[12px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+          <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
+        </button>
       </div>
 
       {/* Info Strip */}
