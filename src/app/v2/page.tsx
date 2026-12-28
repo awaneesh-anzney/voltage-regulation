@@ -46,6 +46,11 @@ import {
   type ReactorClearanceInput,
 } from "@/lib/reactorClearanceEngine";
 import { calculateEarthmat, type EarthmatInput } from "@/lib/earthmatEngine";
+import {
+  evaluateEarthmatFaultLinkStatus,
+  linkEarthmatFromFault,
+  unlinkEarthmatFromFault,
+} from "@/lib/earthmatFaultLink";
 import type { ModuleId } from "@/components/v2/Sidebar";
 
 import { computeSCForces } from "@/lib/scForcesEngine";
@@ -68,7 +73,7 @@ import {
   Sparkles, FileText, Construction, ShieldAlert, FolderOpen, Scale, Compass, Maximize2, CloudLightning, Magnet
 } from "lucide-react";
 
-import { ProjectState } from "@/lib/workspaceTypes";
+import { ProjectState, migrateProjectStateSchema, migrateWorkspaceSchema } from "@/lib/workspaceTypes";
 import { useWorkspaceState } from "@/lib/useWorkspaceState";
 
 // Placeholder for modules not yet integrated
@@ -255,6 +260,7 @@ function V2Workspace({
   // Stale-data dismissal (UI-only, not part of history)
   const [staleFaultDismissed, setStaleFaultDismissed] = useState(false);
   const [staleSagDismissed, setStaleSagDismissed] = useState(false);
+  const [staleEarthmatFaultDismissed, setStaleEarthmatFaultDismissed] = useState(false);
 
   // ─── Derived calculations ───
   const { scResults, scValidationErrors } = useMemo(() => {
@@ -371,6 +377,8 @@ function V2Workspace({
       "Computed Fault Analysis & linked downstream modules"
     );
     projectHistory.commit("Calculated Fault Levels");
+    setStaleFaultDismissed(false);
+    setStaleEarthmatFaultDismissed(false);
   }, [project, projectHistory]);
 
   const updateScInput = useCallback(<K extends keyof SCInputs>(key: K, val: SCInputs[K]) => {
@@ -483,6 +491,7 @@ function V2Workspace({
     );
     projectHistory.commit("Ran Baseline (Fault Analysis + Load Flow)");
     setStaleFaultDismissed(false);
+    setStaleEarthmatFaultDismissed(false);
   }, [project, projectHistory]);
 
   const updateLossesInputs = useCallback((partial: Partial<LossesInputs>) => {
@@ -519,6 +528,54 @@ function V2Workspace({
       "Updated Earthmat Design parameters"
     );
   }, [earthmatInputs, project, projectHistory]);
+
+  const earthmatFaultLinkStatus = useMemo(
+    () =>
+      evaluateEarthmatFaultLinkStatus({
+        link: project.earthmatFaultLink,
+        faultResults: project.faultResults,
+        faultVoltageKv: project.faultInputs.voltageKv,
+        earthmatInputs,
+      }),
+    [project.earthmatFaultLink, project.faultResults, project.faultInputs.voltageKv, earthmatInputs]
+  );
+
+  const handleLinkFaultToEarthmat = useCallback(() => {
+    if (!project.faultResults) return;
+    const { nextInputs, linkSnapshot } = linkEarthmatFromFault(
+      earthmatInputs,
+      project.faultResults,
+      project.faultInputs.voltageKv
+    );
+    projectHistory.setState(
+      {
+        ...project,
+        earthmatInputs: nextInputs,
+        earthmatFaultLink: linkSnapshot,
+      },
+      `Linked Fault → Earthmat (3I0 = ${linkSnapshot.i3I0_kA.toFixed(3)} kA, SLG X/R = ${linkSnapshot.xr_slg.toFixed(2)})`
+    );
+    projectHistory.commit("Linked Fault Analysis SLG to Earthmat");
+    setStaleEarthmatFaultDismissed(false);
+  }, [project, earthmatInputs, projectHistory]);
+
+  const handleUnlinkFaultFromEarthmat = useCallback(() => {
+    const { nextInputs, linkSnapshot } = unlinkEarthmatFromFault(earthmatInputs);
+    projectHistory.setState(
+      {
+        ...project,
+        earthmatInputs: nextInputs,
+        earthmatFaultLink: linkSnapshot,
+      },
+      "Unlinked Fault Analysis from Earthmat (reverted to manual 3I0 & X/R)"
+    );
+    projectHistory.commit("Unlinked Fault Analysis from Earthmat");
+    setStaleEarthmatFaultDismissed(false);
+  }, [project, earthmatInputs, projectHistory]);
+
+  const handleResyncFaultToEarthmat = useCallback(() => {
+    handleLinkFaultToEarthmat();
+  }, [handleLinkFaultToEarthmat]);
 
   const handleSyncBilToLightning = useCallback(() => {
     const synced: LightningUnifiedInput = {
@@ -591,8 +648,10 @@ function V2Workspace({
         earthmatResults,
         hasLinkedFault: project.hasLinkedFault,
         hasLinkedSag: project.hasLinkedSag,
+        hasLinkedEarthmatFault: earthmatFaultLinkStatus.isLinked,
         isStaleFault: Boolean(isStaleFault),
         isStaleSag: Boolean(isStaleSag),
+        isStaleEarthmatFault: earthmatFaultLinkStatus.isStale,
       }),
     [
       project.faultInputs,
@@ -619,6 +678,8 @@ function V2Workspace({
       earthmatResults,
       project.hasLinkedFault,
       project.hasLinkedSag,
+      earthmatFaultLinkStatus.isLinked,
+      earthmatFaultLinkStatus.isStale,
       isStaleFault,
       isStaleSag,
     ]
@@ -664,7 +725,10 @@ function V2Workspace({
   }, [project, projectHistory, setActiveModule]);
 
   // Count active links
-  const activeLinksCount = (project.hasLinkedFault ? 1 : 0) + (project.hasLinkedSag ? 1 : 0);
+  const activeLinksCount =
+    (project.hasLinkedFault ? 1 : 0) +
+    (project.hasLinkedSag ? 1 : 0) +
+    (earthmatFaultLinkStatus.isLinked ? 1 : 0);
 
   // ─── File Management (New / Save / Load) ───
   const handleNewCase = useCallback(() => {
@@ -702,7 +766,7 @@ function V2Workspace({
       try {
         const data = JSON.parse(e.target?.result as string);
         if (data._version === "gridintel-workspace-v1" && data.workspace) {
-          ws.setWorkspace(data.workspace);
+          ws.setWorkspace(migrateWorkspaceSchema(data.workspace));
           onWorkspaceReload();
           setActiveModule("home");
         } else if (data.state) {
@@ -736,7 +800,7 @@ function V2Workspace({
                         description: "Imported state",
                         createdAt: now,
                         updatedAt: now,
-                        state: data.state,
+                        state: migrateProjectStateSchema(data.state),
                         isBaseCase: true,
                       },
                     ],
@@ -823,7 +887,17 @@ function V2Workspace({
           />
         );
       case "fault":
-        return <FaultCanvas inputs={project.faultInputs} results={project.faultResults} onFeedToSCForces={handleFaultFeedToSC} />;
+        return (
+          <FaultCanvas
+            inputs={project.faultInputs}
+            results={project.faultResults}
+            onFeedToSCForces={handleFaultFeedToSC}
+            onFeedToEarthmat={() => {
+              handleLinkFaultToEarthmat();
+              setActiveModule("earthmat");
+            }}
+          />
+        );
       case "scforces":
         return (
           <>
@@ -922,6 +996,14 @@ function V2Workspace({
         return (
           <EarthmatCanvas
             inputs={earthmatInputs}
+            projectName={project.projectName}
+            faultLinkStatus={earthmatFaultLinkStatus}
+            staleFaultDismissed={staleEarthmatFaultDismissed}
+            onLinkFromFault={handleLinkFaultToEarthmat}
+            onUnlinkFault={handleUnlinkFaultFromEarthmat}
+            onResyncFault={handleResyncFaultToEarthmat}
+            onDismissStaleFault={() => setStaleEarthmatFaultDismissed(true)}
+            onUpdate={updateEarthmatInputs}
             onApplyOptimization={updateEarthmatInputs}
           />
         );
@@ -1035,6 +1117,9 @@ function V2Workspace({
         return (
           <EarthmatInspector
             inputs={earthmatInputs}
+            faultLinkStatus={earthmatFaultLinkStatus}
+            onLinkFromFault={handleLinkFaultToEarthmat}
+            onUnlinkFault={handleUnlinkFaultFromEarthmat}
             onUpdate={updateEarthmatInputs}
           />
         );

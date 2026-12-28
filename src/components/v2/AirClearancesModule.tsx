@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import {
   Maximize2, Settings2, AlertTriangle, CheckCircle2, XCircle,
   Zap, ShieldCheck, Activity, ArrowRight, RotateCcw,
-  ChevronDown, ChevronRight, Mountain, FileText, Layers, HelpCircle
+  ChevronDown, ChevronRight, Mountain, FileText, FileSpreadsheet, Layers, HelpCircle
 } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -22,6 +22,7 @@ import {
 } from "@/lib/airClearancesEngine";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
+import { SolverAuditModeToggle } from "@/components/v2/SolverAuditModeToggle";
 
 // ─── Shared Focus-Managed Number Input ───
 function InputField({
@@ -175,53 +176,27 @@ export function AirClearancesInspector({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-              Solver Audit Mode
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  {
-                    id: "physics" as const,
-                    label: "Rigorous Physics",
-                    align: "left-0",
-                    heading: "Real Client & Engineering Design",
-                    body: "Uses exact air density δ = exp(-A/8.6) and physical exponents m (e.g. 230 kV @ 2000 m gives S_LG = 1.53 m). Use this default mode for project design.",
-                  },
-                  {
-                    id: "reproduction" as const,
-                    label: "PDF Reproduction",
-                    align: "right-0",
-                    heading: "Manager PDF Benchmark Audit",
-                    body: "Applies IEEE 1427 tutorial slide effective factors at 2000 m (0.820 P-G, 0.811 P-P) to reproduce printed values (1.69 m & ~1.98 m) with an Approximate audit warning.",
-                  },
-                ]
-              ).map((m) => (
-                <div key={m.id} className="relative group">
-                  <button
-                    type="button"
-                    onClick={() => setModeBoth(m.id)}
-                    title={`${m.heading}: ${m.body}`}
-                    className={`w-full py-1.5 px-2.5 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
-                      ieee1427.calculationMode === m.id
-                        ? "bg-blue-500/15 border-blue-500/50 text-blue-400"
-                        : "bg-card border-border text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                  <div
-                    role="tooltip"
-                    className={`absolute ${m.align} top-full mt-1.5 w-60 p-2.5 rounded-xl bg-popover border border-border shadow-xl z-50 pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-150`}
-                  >
-                    <div className="text-[11px] font-bold text-foreground mb-1">{m.heading}</div>
-                    <div className="text-[10px] text-muted-foreground leading-relaxed">{m.body}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <SolverAuditModeToggle<CalculationMode>
+            activeMode={ieee1427.calculationMode}
+            onChange={setModeBoth}
+            accent="blue"
+            options={[
+              {
+                id: "physics",
+                label: "Rigorous Physics",
+                align: "left-0",
+                heading: "Real Client & Engineering Design",
+                body: "Uses exact air density δ = exp(-A/8.6) and physical exponents m (e.g. 230 kV @ 2000 m gives S_LG = 1.53 m). Use this default mode for project design.",
+              },
+              {
+                id: "reproduction",
+                label: "PDF Reproduction",
+                align: "right-0",
+                heading: "Manager PDF Benchmark Audit",
+                body: "Applies IEEE 1427 tutorial slide effective factors at 2000 m (0.820 P-G, 0.811 P-P) to reproduce printed values (1.69 m & ~1.98 m) with an Approximate audit warning.",
+              },
+            ]}
+          />
         </Section>
 
         {/* BS EN 50341-1 Parameters */}
@@ -466,12 +441,26 @@ export function AirClearancesCanvas({
   }) => void;
 }) {
   const [tab, setTab] = useState<CanvasTab>("en50341");
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   const result = useMemo(() => computeUnifiedAirClearances(inputs), [inputs]);
   const altitudeCurve = useMemo(() => computeAltitudeSensitivityCurve(inputs, 3000, 250), [inputs]);
 
   const { en50341, ieee1427, ceaBenchmark, traceRows } = result;
   const allWarnings = [...en50341.warnings, ...ieee1427.warnings];
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadAirClearancesExcel } = await import("@/lib/export/airClearancesExcelExport");
+      await downloadAirClearancesExcel(result);
+    } catch (err) {
+      console.error("Failed to export Air Clearances Excel:", err);
+      alert("Failed to generate Excel workbook (.xlsx).");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   return (
     <div className="p-6 space-y-5 max-w-7xl mx-auto pb-24">
@@ -493,21 +482,32 @@ export function AirClearancesCanvas({
           </p>
         </div>
 
-        {onFeedToSCForces && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onFeedToSCForces && (
+            <button
+              onClick={() =>
+                onFeedToSCForces({
+                  phaseToPhaseClearanceM: ceaBenchmark.recommendedDesignPhaseToPhase_m,
+                  voltageKv: ieee1427.inputs.nominalVoltageKv,
+                  sourceLabel: `Governing P-P (${ceaBenchmark.recommendedDesignPhaseToPhase_m.toFixed(2)} m @ ${ieee1427.inputs.altitudeM} m)`,
+                })
+              }
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-semibold text-blue-300 bg-blue-500/15 border border-blue-500/25 hover:bg-blue-500/25 transition-all cursor-pointer shrink-0"
+            >
+              <span>Use Clearance in SC Forces</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
-            onClick={() =>
-              onFeedToSCForces({
-                phaseToPhaseClearanceM: ceaBenchmark.recommendedDesignPhaseToPhase_m,
-                voltageKv: ieee1427.inputs.nominalVoltageKv,
-                sourceLabel: `Governing P-P (${ceaBenchmark.recommendedDesignPhaseToPhase_m.toFixed(2)} m @ ${ieee1427.inputs.altitudeM} m)`,
-              })
-            }
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-semibold text-blue-300 bg-blue-500/15 border border-blue-500/25 hover:bg-blue-500/25 transition-all cursor-pointer shrink-0"
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[12px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
           >
-            <span>Use Clearance in SC Forces</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
           </button>
-        )}
+        </div>
       </div>
 
       {/* Top KPI Cards */}

@@ -4,22 +4,28 @@ import { useState, useMemo } from "react";
 import {
   Settings2, AlertTriangle, CheckCircle2, XCircle,
   Layers, Compass, Activity, Sparkles, Check, RotateCcw,
-  HelpCircle, ShieldCheck, Zap, FileText, GitCompareArrows
+  HelpCircle, ShieldCheck, Zap, FileText, GitCompareArrows, FileSpreadsheet,
+  Link2, RefreshCw
 } from "lucide-react";
 import {
   calculateEarthmat,
   getEarthmatPreset,
+  JOINT_TYPE_LIMITS_C,
   MATERIAL_DB,
   IEEE80_MATERIAL_DB,
   SURFACE_MATERIAL_DB,
   IEEE80_TABLE10_DF,
   type EarthmatInput,
+  type EarthmatJointType,
   type EarthmatResult,
   type EarthmatFaultMode,
   type EarthmatPresetId,
 } from "@/lib/earthmatEngine";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
+import { StaleWarning } from "@/components/v2/TrustWidgets";
+import { SolverAuditModeToggle } from "@/components/v2/SolverAuditModeToggle";
+import type { EarthmatFaultLinkStatus } from "@/lib/earthmatFaultLink";
 
 export function getDefaultEarthmatInputs(): EarthmatInput {
   return getEarthmatPreset("33kv_substation", "physics");
@@ -27,7 +33,7 @@ export function getDefaultEarthmatInputs(): EarthmatInput {
 
 // ─── Shared Focus-Managed Number Input ───
 function InputField({
-  label, value, unit, onChange, step = 1, min, max, tooltip
+  label, value, unit, onChange, step = 1, min, max, tooltip, disabled = false, badge, linkedSourceBadge, onUnlink
 }: {
   label: string;
   value: number;
@@ -37,6 +43,10 @@ function InputField({
   min?: number;
   max?: number;
   tooltip?: string;
+  disabled?: boolean;
+  badge?: string;
+  linkedSourceBadge?: string;
+  onUnlink?: () => void;
 }) {
   const [localValue, setLocalValue] = useState<string>(String(value));
   const [isFocused, setIsFocused] = useState(false);
@@ -47,11 +57,18 @@ function InputField({
         <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider truncate" title={label}>
           {label}
         </label>
-        {tooltip && (
-          <span className="text-[10px] text-muted-foreground/70 shrink-0" title={tooltip}>
-            <HelpCircle className="w-3 h-3 inline opacity-60" />
-          </span>
-        )}
+        <div className="flex items-center gap-1 shrink-0">
+          {badge && (
+            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+              {badge}
+            </span>
+          )}
+          {tooltip && (
+            <span className="text-[10px] text-muted-foreground/70 shrink-0" title={tooltip}>
+              <HelpCircle className="w-3 h-3 inline opacity-60" />
+            </span>
+          )}
+        </div>
       </div>
       <div className="flex items-center gap-1.5">
         <input
@@ -59,18 +76,41 @@ function InputField({
           step={step}
           min={min}
           max={max}
+          disabled={disabled}
           value={isFocused ? localValue : value}
-          onFocus={() => { setIsFocused(true); setLocalValue(String(value)); }}
+          onFocus={() => { if (!disabled) { setIsFocused(true); setLocalValue(String(value)); } }}
           onChange={(e) => {
+            if (disabled) return;
             setLocalValue(e.target.value);
             const parsed = parseFloat(e.target.value);
             if (!isNaN(parsed)) onChange(parsed);
           }}
           onBlur={() => { setIsFocused(false); setLocalValue(String(value)); }}
-          className="flex-1 min-w-0 bg-card border border-border rounded-lg px-2.5 py-1.5 text-[12px] font-mono text-foreground focus:outline-none focus:border-blue-500/40 transition-colors"
+          className={`flex-1 min-w-0 border border-border rounded-lg px-2.5 py-1.5 text-[12px] font-mono focus:outline-none transition-colors ${
+            disabled
+              ? "bg-muted/40 text-muted-foreground cursor-not-allowed opacity-75"
+              : "bg-card text-foreground focus:border-blue-500/40"
+          }`}
         />
         {unit && <span className="text-[10px] font-semibold text-muted-foreground px-1.5 py-1 bg-accent/50 rounded border border-border/40 shrink-0">{unit}</span>}
       </div>
+      {linkedSourceBadge && (
+        <div className="flex items-center justify-between gap-1.5 pt-0.5">
+          <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-teal-400 bg-teal-500/10 border border-teal-500/25 rounded px-1.5 py-0.5 truncate">
+            <Link2 className="w-2.5 h-2.5 shrink-0" />
+            <span className="truncate">{linkedSourceBadge}</span>
+          </span>
+          {onUnlink && (
+            <button
+              type="button"
+              onClick={onUnlink}
+              className="text-[9.5px] font-bold text-muted-foreground hover:text-foreground underline underline-offset-2 shrink-0 cursor-pointer"
+            >
+              Unlink
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -296,17 +336,48 @@ function Earthmat2DVisualizer({
 // ─── Center Canvas Main Module ───
 export function EarthmatCanvas({
   inputs,
+  projectName,
+  faultLinkStatus,
+  staleFaultDismissed,
+  onLinkFromFault,
+  onUnlinkFault,
+  onResyncFault,
+  onDismissStaleFault,
+  onUpdate,
   onApplyOptimization
 }: {
   inputs: EarthmatInput;
+  projectName?: string;
+  faultLinkStatus?: EarthmatFaultLinkStatus;
+  staleFaultDismissed?: boolean;
+  onLinkFromFault?: () => void;
+  onUnlinkFault?: () => void;
+  onResyncFault?: () => void;
+  onDismissStaleFault?: () => void;
+  onUpdate?: (partial: Partial<EarthmatInput>) => void;
   onApplyOptimization?: (partial: Partial<EarthmatInput>) => void;
 }) {
   const [activeTab, setActiveTab] = useState<"overview" | "steps" | "materials" | "trace">("overview");
-  const [weightKg, setWeightKg] = useState<50 | 70>(70);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const weightKg: 50 | 70 = inputs.bodyWeight === 50 ? 50 : 70;
+  const applyChange = onUpdate ?? onApplyOptimization;
 
   const results = useMemo(() => calculateEarthmat(inputs), [inputs]);
   const verdict = results.verdict;
   const activeDb = inputs.standardMode === "ieee80_2000" ? IEEE80_MATERIAL_DB : MATERIAL_DB;
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadEarthmatExcel } = await import("@/lib/export/earthmatExcelExport");
+      await downloadEarthmatExcel(results, { projectName, faultLinkStatus });
+    } catch (err) {
+      console.error("Failed to export Earthmat Excel workbook:", err);
+      alert("Failed to generate Excel workbook (.xlsx). Please check console details.");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   const isTouchSafe = weightKg === 70 ? verdict.touchSafe70 : verdict.touchSafe50;
   const isStepSafe = weightKg === 70 ? verdict.stepSafe70 : verdict.stepSafe50;
@@ -341,22 +412,113 @@ export function EarthmatCanvas({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-accent/30 border border-border p-1 rounded-xl self-start lg:self-auto shrink-0">
-          <span className="text-[11px] text-muted-foreground font-semibold px-2">Weight:</span>
-          {([50, 70] as const).map((w) => (
-            <button
-              key={w}
-              type="button"
-              onClick={() => setWeightKg(w)}
-              className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
-                weightKg === w ? "bg-blue-500 text-white" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {w} kg ({w === 50 ? "0.116" : "0.157"})
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
+          <div className="flex items-center gap-2 bg-accent/30 border border-border p-1 rounded-xl">
+            <span className="text-[11px] text-muted-foreground font-semibold px-2">Weight:</span>
+            {([50, 70] as const).map((w) => (
+              <button
+                key={w}
+                type="button"
+                onClick={() => applyChange && applyChange({ bodyWeight: w })}
+                className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
+                  weightKg === w ? "bg-blue-500 text-white" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {w} kg ({w === 50 ? "0.116" : "0.157"})
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            title="Download editable live-formula .xlsx workbook (protected formulas, unlocked blue inputs)"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[11.5px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
+          </button>
         </div>
       </div>
+
+      {/* Upstream Fault Stale Warning Banner */}
+      {faultLinkStatus?.isStale && faultLinkStatus.staleMessage && !staleFaultDismissed && onResyncFault && onDismissStaleFault && (
+        <StaleWarning
+          message={faultLinkStatus.staleMessage}
+          actionLabel="Re-sync"
+          onRecalculate={onResyncFault}
+          onDismiss={onDismissStaleFault}
+        />
+      )}
+
+      {/* Fault Analysis Auto-Link Status Bar (3I0 & SLG X/R only; Sf strictly manual) */}
+      {(faultLinkStatus?.isLinked || faultLinkStatus?.latestValues) && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border text-[11.5px] ${
+            faultLinkStatus.isStale
+              ? "bg-amber-500/8 border-amber-500/30"
+              : faultLinkStatus.isLinked
+              ? "bg-teal-500/8 border-teal-500/30"
+              : "bg-card border-border"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Link2 className={`w-3.5 h-3.5 ${faultLinkStatus.isLinked ? "text-teal-400" : "text-muted-foreground"}`} />
+            {faultLinkStatus.isLinked ? (
+              <>
+                <span className="font-bold text-teal-400">Linked from Fault Analysis</span>
+                <span className="text-muted-foreground font-mono">
+                  3I0 = {(inputs.I_3I0 ?? inputs.IF).toFixed(3)} kA · SLG X/R = {(inputs.X_over_R ?? 15).toFixed(2)} · S_f = {inputs.Sf.toFixed(2)} (Manual)
+                </span>
+                {faultLinkStatus.voltageMismatchNote && (
+                  <span className="text-amber-400 font-semibold">{faultLinkStatus.voltageMismatchNote}</span>
+                )}
+              </>
+            ) : (
+              <span className="text-muted-foreground font-mono">
+                Fault Analysis available: 3I0 = {faultLinkStatus.latestValues!.i3I0_kA.toFixed(3)} kA · SLG X/R = {faultLinkStatus.latestValues!.xr_slg.toFixed(2)} (S_f stays manual)
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {faultLinkStatus.isLinked ? (
+              <>
+                {faultLinkStatus.isStale && onResyncFault && (
+                  <button
+                    type="button"
+                    onClick={onResyncFault}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[11px] font-bold cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Re-sync
+                  </button>
+                )}
+                {onUnlinkFault && (
+                  <button
+                    type="button"
+                    onClick={onUnlinkFault}
+                    className="px-2.5 py-1 rounded-lg bg-card hover:bg-accent border border-border text-foreground text-[11px] font-semibold cursor-pointer"
+                  >
+                    Unlink
+                  </button>
+                )}
+              </>
+            ) : (
+              onLinkFromFault && (
+                <button
+                  type="button"
+                  onClick={onLinkFromFault}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-300 text-[11px] font-bold cursor-pointer"
+                >
+                  <Link2 className="w-3 h-3" />
+                  Link 3I0 &amp; SLG X/R from Fault
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Top Level KPI Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -385,14 +547,37 @@ export function EarthmatCanvas({
           margin={`Sverak theoretical: ${results.step5.Rg_theoretical.toFixed(3)} Ω`}
         />
         <KPI
-          label="Conductor Thermal Sizing"
-          value={results.step2.A_selected_mm2.toFixed(0)}
+          label="Conductor Thermal Sizing (Eff.)"
+          value={results.step2.effectiveArea_mm2.toFixed(1)}
           unit="mm²"
           status={results.step2.isConductorSafe ? "pass" : "fail"}
-          sublabel={`Req A = ${results.step2.A_req_mm2.toFixed(1)} mm² (Kf=${results.step2.Kf_used})`}
-          margin={results.step2.isConductorSafe ? "Thermally adequate" : "Fails thermal withstand!"}
+          sublabel={
+            (inputs.corrosionAllowancePct ?? 0) > 0
+              ? `Req = ${results.step2.A_req_mm2.toFixed(1)} mm² · Gross ${results.step2.A_selected_mm2.toFixed(0)} (-${inputs.corrosionAllowancePct}%)`
+              : `Req A = ${results.step2.A_req_mm2.toFixed(1)} mm² · Tm=${results.step2.effectiveTm_C}°C`
+          }
+          margin={
+            results.step2.isConductorSafe
+              ? "Thermally adequate"
+              : `Short by ${(results.step2.A_req_mm2 - results.step2.effectiveArea_mm2).toFixed(1)} mm²!`
+          }
         />
       </div>
+
+      {/* Fatal Validation Errors Banner (P2 Non-Throwing Guard) */}
+      {verdict.hasFatalErrors && (
+        <div className="bg-red-500/15 border border-red-500/40 rounded-xl p-4 space-y-1.5">
+          <div className="flex items-center gap-2 text-red-400 font-bold text-[13px]">
+            <XCircle className="w-4 h-4 shrink-0" />
+            <span>FATAL Validation Guard — Results Cannot Be Certified ({verdict.summaryStatus})</span>
+          </div>
+          {verdict.fatalErrors.map((err, i) => (
+            <div key={i} className="text-[11.5px] text-red-300 pl-6">
+              • {err}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Warnings Strip */}
       {verdict.warnings.length > 0 && (
@@ -407,12 +592,18 @@ export function EarthmatCanvas({
       )}
 
       {/* Auto-Optimization Banner */}
-      {!verdict.overallSafe70 && results.recommendations && results.recommendations.length > 0 && (
+      {!verdict.overallSafe && results.recommendations && results.recommendations.length > 0 && (
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-5 space-y-4">
           <div className="flex items-start justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2 text-red-400 font-bold text-[14px]">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <span>Safety Check Failed: Attainable Mesh/Step Potential Exceeds Tolerable Limit!</span>
+              <span>
+                {!verdict.conductorSafe && isTouchSafe && isStepSafe
+                  ? "Thermal Sizing Failed: Effective Conductor Area Below Required Minimum!"
+                  : !verdict.conductorSafe
+                  ? "Multiple Failures: Thermal Conductor Sizing & Mesh/Step Potential Exceeded!"
+                  : "Safety Check Failed: Attainable Mesh/Step Potential Exceeds Tolerable Limit!"}
+              </span>
             </div>
             <span className="text-[11px] font-mono font-bold bg-red-500/20 text-red-300 px-2.5 py-1 rounded-md">
               Design Iteration Required
@@ -427,8 +618,12 @@ export function EarthmatCanvas({
               >
                 <div>
                   <div className="text-[11px] font-bold text-foreground flex items-center justify-between mb-1">
-                    <span>Option {i + 1}: {rec.type.replace("_", " ")}</span>
-                    <span className="text-[10px] text-emerald-400 font-mono">Em ≈ {rec.result.Em.toFixed(0)} V</span>
+                    <span>Option {i + 1}: {rec.type.replace(/_/g, " ")}</span>
+                    <span className="text-[10px] text-emerald-400 font-mono">
+                      {rec.type === "INCREASE_CONDUCTOR" && rec.result.effectiveArea_mm2 !== undefined
+                        ? `Eff ${rec.result.effectiveArea_mm2.toFixed(0)} mm²`
+                        : `Em ≈ ${rec.result.Em.toFixed(0)} V`}
+                    </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground">{rec.description}</p>
                 </div>
@@ -544,6 +739,14 @@ export function EarthmatCanvas({
                   <span className="text-foreground font-bold">{results.step7.GPR.toFixed(2)} V</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-border/60">
+                  <span className="text-muted-foreground">GPR vs Etouch{weightKg} Screening:</span>
+                  <span className={`font-bold ${(weightKg === 50 ? results.step7.isGprBelowEtouch50 : results.step7.isGprBelowEtouch70) ? "text-emerald-400" : "text-amber-400"}`}>
+                    {(weightKg === 50 ? results.step7.isGprBelowEtouch50 : results.step7.isGprBelowEtouch70)
+                      ? "SAFE (GPR < Etouch)"
+                      : "CAUTION: Check Transferred Potentials"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-border/60">
                   <span className="text-muted-foreground">Base Fault Current (3I0):</span>
                   <span className="text-foreground">{results.step6.baseCurrentUsed_A.toFixed(1)} A</span>
                 </div>
@@ -622,7 +825,7 @@ export function EarthmatCanvas({
               num: 2,
               title: "Conductor Thermal Sizing & Value Engineering",
               details: [
-                `Material: ${results.material.name} (${results.step2.materialTableUsed}) · K0 = ${results.step2.K0.toFixed(2)} °C, TCAP = ${results.step2.TCAP} J/(cm³·°C), Kf = ${results.step2.Kf_used}`,
+                `Material: ${results.material.name} (${results.step2.materialTableUsed}) · K0 = ${results.step2.K0.toFixed(2)} °C, Effective Tm = ${results.step2.effectiveTm_C} °C (${results.step2.jointTypeUsed}), TCAP = ${results.step2.TCAP} J/(cm³·°C)`,
                 `Required area: ${results.step2.Akcmil.toFixed(2)} kcmil (${results.step2.A_req_mm2.toFixed(2)} mm² / SI ${results.step2.A_req_mm2_si.toFixed(2)} mm²)`,
                 `Selected area: ${results.step2.A_selected_mm2.toFixed(1)} mm² (Effective after corrosion: ${results.step2.effectiveArea_mm2.toFixed(1)} mm² → ${results.step2.isConductorSafe ? "SAFE" : "INADEQUATE"})`,
                 ...(results.step2.valueEngineering
@@ -825,16 +1028,29 @@ export function EarthmatCanvas({
 // ─── Right Inspector Panel ───
 export function EarthmatInspector({
   inputs,
+  faultLinkStatus,
+  onLinkFromFault,
+  onUnlinkFault,
   onUpdate
 }: {
   inputs: EarthmatInput;
+  faultLinkStatus?: EarthmatFaultLinkStatus;
+  onLinkFromFault?: () => void;
+  onUnlinkFault?: () => void;
   onUpdate: (partial: Partial<EarthmatInput>) => void;
 }) {
   const activeDb = inputs.standardMode === "ieee80_2000" ? IEEE80_MATERIAL_DB : MATERIAL_DB;
   const currentMode: "physics" | "reproduction" = inputs.reproductionMode ? "reproduction" : "physics";
   const faultMode = inputs.faultSource?.faultMode ?? "manual";
+  const isSequenceLinked = faultMode !== "manual" && Boolean(inputs.faultSource?.applyCalculatedToGrid);
+  const isUpstreamFaultLinked = Boolean(faultLinkStatus?.isLinked);
+  const seqPreview = useMemo(
+    () => (isSequenceLinked ? calculateEarthmat(inputs) : null),
+    [inputs, isSequenceLinked]
+  );
 
   const applyPreset = (id: EarthmatPresetId) => {
+    if (isUpstreamFaultLinked) onUnlinkFault?.();
     onUpdate(getEarthmatPreset(id, currentMode));
   };
 
@@ -843,7 +1059,7 @@ export function EarthmatInspector({
     const isExcelBench =
       Math.abs(inputs.L - 111.85) < 0.1 && Math.abs(inputs.B - 82.5) < 0.1;
     if (isExcelBench) {
-      onUpdate(getEarthmatPreset("ieee80_excel_70kg", mode));
+      onUpdate(getEarthmatPreset(inputs.bodyWeight === 50 ? "ieee80_excel_50kg" : "ieee80_excel_70kg", mode));
       return;
     }
     onUpdate({
@@ -868,8 +1084,8 @@ export function EarthmatInspector({
       X2_ohm: 10.0,
       X0_ohm: 40.0,
       enableLvSideTransfer: false,
-      txSecondaryVoltage_V: inputs.Vs * 1000,
-      txPrimaryVoltage_V: 3450,
+      hvSideVoltage_V: inputs.Vs * 1000,
+      lvSideVoltage_V: 3450,
       RT_ohm: 0.034,
       XT_ohm: 1.014,
       applyCalculatedToGrid: false,
@@ -890,7 +1106,10 @@ export function EarthmatInspector({
 
         <button
           type="button"
-          onClick={() => onUpdate(getDefaultEarthmatInputs())}
+          onClick={() => {
+            if (isUpstreamFaultLinked) onUnlinkFault?.();
+            onUpdate(getDefaultEarthmatInputs());
+          }}
           title="Reset to 33 kV Substation Default (IEEE 80-2000)"
           className="p-1.5 hover:bg-accent rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         >
@@ -928,53 +1147,27 @@ export function EarthmatInspector({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-              Solver Audit Mode
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  {
-                    id: "physics" as const,
-                    label: "Rigorous Physics",
-                    align: "left-0",
-                    heading: "Strict IEEE Std 80-2000 Mode",
-                    body: "Uses corrected Eq. 79 decrement exp(-2*tf/tau), exact Table-1 conductor constants (CCS 40/30/20, Al grades), and full complex symmetrical-component DLG current.",
-                  },
-                  {
-                    id: "reproduction" as const,
-                    label: "PDF Reproduction",
-                    align: "right-0",
-                    heading: "Excel Workbook Verification",
-                    body: "Reproduces the 19-page IEEE 80 Excel workbook outputs (50 kg pp. 8–10 & 70 kg pp. 12–19: Em 1021.50 V / 631.08 V, Rg 0.52 ohm) with explicit APPROXIMATE tags.",
-                  },
-                ]
-              ).map((m) => (
-                <div key={m.id} className="relative group">
-                  <button
-                    type="button"
-                    onClick={() => setSolverMode(m.id)}
-                    title={`${m.heading}: ${m.body}`}
-                    className={`w-full py-1.5 px-2.5 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
-                      currentMode === m.id
-                        ? "bg-blue-500/15 border-blue-500/50 text-blue-400"
-                        : "bg-card border-border text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                  <div
-                    role="tooltip"
-                    className={`absolute ${m.align} top-full mt-1.5 w-60 p-2.5 rounded-xl bg-popover border border-border shadow-xl z-50 pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-150`}
-                  >
-                    <div className="text-[11px] font-bold text-foreground mb-1">{m.heading}</div>
-                    <div className="text-[10px] text-muted-foreground leading-relaxed">{m.body}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <SolverAuditModeToggle<"physics" | "reproduction">
+            activeMode={currentMode}
+            onChange={setSolverMode}
+            accent="blue"
+            options={[
+              {
+                id: "physics",
+                label: "Rigorous Physics",
+                align: "left-0",
+                heading: "Strict IEEE Std 80-2000 Mode",
+                body: "Uses corrected Eq. 79 decrement exp(-2*tf/tau), exact Table-1 conductor constants (CCS 40/30/20, Al grades), and full complex symmetrical-component DLG current.",
+              },
+              {
+                id: "reproduction",
+                label: "PDF Reproduction",
+                align: "right-0",
+                heading: "Excel Workbook Verification",
+                body: "Reproduces the 19-page IEEE 80 Excel workbook outputs (50 kg pp. 8–10 & 70 kg pp. 12–19: Em 1021.50 V / 631.08 V, Rg 0.52 ohm) with explicit APPROXIMATE tags.",
+              },
+            ]}
+          />
         </Section>
 
         {/* Section 1: System & Fault Current */}
@@ -1052,10 +1245,10 @@ export function EarthmatInspector({
               {inputs.faultSource.enableLvSideTransfer && (
                 <div className="space-y-1.5 pt-1">
                   <div className="grid grid-cols-2 gap-1.5">
-                    <InputField label="HV Sec V" value={inputs.faultSource.txSecondaryVoltage_V ?? inputs.Vs * 1000} unit="V"
-                      onChange={(v) => updateFaultSource({ txSecondaryVoltage_V: v })} step={1000} min={1000} />
-                    <InputField label="LV Pri V" value={inputs.faultSource.txPrimaryVoltage_V ?? 3450} unit="V"
-                      onChange={(v) => updateFaultSource({ txPrimaryVoltage_V: v })} step={100} min={200} />
+                    <InputField label="HV Side V (Source)" value={inputs.faultSource.hvSideVoltage_V ?? inputs.faultSource.txSecondaryVoltage_V ?? inputs.Vs * 1000} unit="V"
+                      onChange={(v) => updateFaultSource({ hvSideVoltage_V: v })} step={1000} min={1000} />
+                    <InputField label="LV Side V (Transferred)" value={inputs.faultSource.lvSideVoltage_V ?? inputs.faultSource.txPrimaryVoltage_V ?? 3450} unit="V"
+                      onChange={(v) => updateFaultSource({ lvSideVoltage_V: v })} step={100} min={200} />
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     <InputField label="TX R_T" value={inputs.faultSource.RT_ohm ?? 0.034} unit="Ω"
@@ -1068,13 +1261,54 @@ export function EarthmatInspector({
             </div>
           )}
 
+          {!isUpstreamFaultLinked && (
+            <button
+              type="button"
+              onClick={onLinkFromFault}
+              disabled={!faultLinkStatus?.latestValues || !onLinkFromFault}
+              title={
+                faultLinkStatus?.latestValues
+                  ? `Import SLG 3I0 = ${faultLinkStatus.latestValues.i3I0_kA.toFixed(3)} kA and SLG X/R = ${faultLinkStatus.latestValues.xr_slg.toFixed(2)} (Sf remains manual)`
+                  : "Run Fault Analysis first to link 3I0 and SLG X/R"
+              }
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-[10.5px] font-bold border border-teal-500/35 bg-teal-500/10 hover:bg-teal-500/20 text-teal-300 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <Link2 className="w-3 h-3" />
+              <span>
+                {faultLinkStatus?.latestValues
+                  ? `Link 3I0 (${faultLinkStatus.latestValues.i3I0_kA.toFixed(2)} kA) & X/R from Fault`
+                  : "Run Fault Analysis to Link 3I0 & X/R"}
+              </span>
+            </button>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <InputField label="System Voltage" value={inputs.Vs} unit="kV" onChange={(v) => onUpdate({ Vs: v })} step={11} min={1} />
             <InputField label="Ambient Temp (Ta)" value={inputs.Ta} unit="°C" onChange={(v) => onUpdate({ Ta: v })} step={5} />
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <InputField label="Sizing Fault (IF)" value={inputs.IF} unit="kA" onChange={(v) => onUpdate({ IF: v, baseFaultCurrent_A: undefined })} step={0.5} min={0.1} />
-            <InputField label="Grid Base 3I0" value={inputs.I_3I0 ?? inputs.IF} unit="kA" onChange={(v) => onUpdate({ I_3I0: v, baseFaultCurrent_A: undefined })} step={0.5} min={0.1} />
+            <InputField
+              label="Sizing Fault (IF)"
+              value={isSequenceLinked && seqPreview ? Number((seqPreview.step6.baseCurrentUsed_A / 1000).toFixed(3)) : inputs.IF}
+              unit="kA"
+              disabled={isSequenceLinked}
+              badge={isSequenceLinked ? "Seq" : undefined}
+              onChange={(v) => onUpdate({ IF: v, baseFaultCurrent_A: undefined })}
+              step={0.5}
+              min={0.1}
+            />
+            <InputField
+              label="Grid Base 3I0"
+              value={isSequenceLinked && seqPreview ? Number((seqPreview.step6.baseCurrentUsed_A / 1000).toFixed(3)) : (inputs.I_3I0 ?? inputs.IF)}
+              unit="kA"
+              disabled={isSequenceLinked || isUpstreamFaultLinked}
+              badge={isSequenceLinked ? "Seq" : undefined}
+              linkedSourceBadge={isUpstreamFaultLinked ? "Linked from Fault Analysis" : undefined}
+              onUnlink={isUpstreamFaultLinked ? onUnlinkFault : undefined}
+              onChange={(v) => onUpdate({ I_3I0: v, baseFaultCurrent_A: undefined })}
+              step={0.5}
+              min={0.1}
+            />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <InputField label="Sizing Time (tc)" value={inputs.tc} unit="s" onChange={(v) => onUpdate({ tc: v })} step={0.1} min={0.05} />
@@ -1097,6 +1331,9 @@ export function EarthmatInspector({
               tooltip="Enter non-zero horizontal buried length Lc if grid is partial/non-uniform; 0 auto-calculates"
               onChange={(v) => onUpdate({ LcOverride_m: v > 0 ? v : undefined })} step={50} min={0} />
           </div>
+          <InputField label="Max Diagonal Dm Override" value={inputs.Dm_override_m ?? 0} unit="m"
+            tooltip="Enter non-zero max distance Dm between grid corners for L-shaped plots; 0 uses sqrt(Lx² + Ly²)"
+            onChange={(v) => onUpdate({ Dm_override_m: v > 0 ? v : undefined })} step={5} min={0} />
 
           <InputField label="Soil Resistivity (ρ)" value={inputs.rho} unit="Ω·m" onChange={(v) => onUpdate({ rho: v })} step={20} min={1} />
 
@@ -1149,6 +1386,39 @@ export function EarthmatInspector({
             </select>
           </div>
 
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-1">
+              <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                Joint Type Limit (Tm Cap)
+              </label>
+              {(inputs.jointType ?? "material_default") !== "material_default" && (
+                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                  Unverified
+                </span>
+              )}
+            </div>
+            <select
+              value={inputs.jointType ?? "material_default"}
+              onChange={(e) => onUpdate({ jointType: e.target.value as EarthmatJointType })}
+              className="w-full bg-card border border-border rounded-lg px-2 py-1.5 text-[11px] text-foreground"
+            >
+              {(Object.keys(JOINT_TYPE_LIMITS_C) as EarthmatJointType[]).map((jt) => (
+                <option key={jt} value={jt}>{JOINT_TYPE_LIMITS_C[jt].label}</option>
+              ))}
+            </select>
+            {inputs.jointType === "custom" && (
+              <InputField
+                label="Custom Joint Tm"
+                value={inputs.customJointTm_C ?? 250}
+                unit="°C"
+                onChange={(v) => onUpdate({ customJointTm_C: v })}
+                step={25}
+                min={60}
+                max={1510}
+              />
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -1185,18 +1455,113 @@ export function EarthmatInspector({
           </div>
           <InputField label="Corrosion Allowance" value={inputs.corrosionAllowancePct ?? 0} unit="%"
             onChange={(v) => onUpdate({ corrosionAllowancePct: v })} step={5} min={0} max={50} />
+
+          {/* Value Engineering Metric Thermal Override */}
+          <div className="p-2.5 rounded-lg bg-accent/20 border border-border/60 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] text-muted-foreground font-semibold">Value Engineering SI Check</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdate({
+                    valueEngineering: inputs.valueEngineering
+                      ? { ...inputs.valueEngineering, enabled: !inputs.valueEngineering.enabled }
+                      : {
+                          enabled: true,
+                          Tm_C: 620,
+                          Ta_C: 50,
+                          alpha_r: 0.00423,
+                          rho_r: 15.0,
+                          K0_C: 216,
+                          TCAP: 3.75,
+                          selectedDiameter_m: (inputs.conductorDiameter || 40) / 1000,
+                        },
+                  })
+                }
+                className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                  inputs.valueEngineering?.enabled
+                    ? "bg-blue-500/15 border-blue-500/40 text-blue-400"
+                    : "bg-card border-border text-muted-foreground"
+                }`}
+              >
+                {inputs.valueEngineering?.enabled ? "ENABLED" : "OFF"}
+              </button>
+            </div>
+            {inputs.valueEngineering?.enabled && (
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                <InputField
+                  label="VE Tm"
+                  value={inputs.valueEngineering.Tm_C}
+                  unit="°C"
+                  onChange={(v) => onUpdate({ valueEngineering: { ...inputs.valueEngineering!, Tm_C: v } })}
+                  step={20}
+                  min={100}
+                />
+                <InputField
+                  label="VE Ta"
+                  value={inputs.valueEngineering.Ta_C}
+                  unit="°C"
+                  onChange={(v) => onUpdate({ valueEngineering: { ...inputs.valueEngineering!, Ta_C: v } })}
+                  step={5}
+                  min={0}
+                />
+                <InputField
+                  label="VE TCAP"
+                  value={inputs.valueEngineering.TCAP}
+                  unit="J/cm³"
+                  onChange={(v) => onUpdate({ valueEngineering: { ...inputs.valueEngineering!, TCAP: v } })}
+                  step={0.1}
+                  min={0.5}
+                />
+                <InputField
+                  label="VE Sel Ø"
+                  value={Number((inputs.valueEngineering.selectedDiameter_m * 1000).toFixed(1))}
+                  unit="mm"
+                  onChange={(v) => onUpdate({ valueEngineering: { ...inputs.valueEngineering!, selectedDiameter_m: v / 1000 } })}
+                  step={1}
+                  min={4}
+                />
+              </div>
+            )}
+          </div>
         </Section>
 
-        {/* Section 4: Earth Bore Rods & Grid Current */}
-        <Section title="Earth Rods & Decrement (Df)" accent="purple" defaultOpen={false}>
+        {/* Section 4: Earth Bore Rods, Growth (Cp) & Grid Current */}
+        <Section
+          key={isUpstreamFaultLinked ? "sec4-fault-linked" : "sec4-default"}
+          title="Earth Rods, Growth (Cp) & Df"
+          accent="purple"
+          defaultOpen={isUpstreamFaultLinked}
+        >
           <div className="grid grid-cols-2 gap-2">
             <InputField label="Rod Count (Neb)" value={inputs.Neb} unit="Nos" onChange={(v) => onUpdate({ Neb: v })} step={4} min={0} />
             <InputField label="Rod Length (Leb)" value={inputs.Leb} unit="m" onChange={(v) => onUpdate({ Leb: v })} step={0.5} min={0} />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <InputField label="Split Factor (Sf)" value={inputs.Sf} unit="" onChange={(v) => onUpdate({ Sf: v })} step={0.05} min={0.05} max={1.0} />
-            <InputField label="X/R Ratio" value={inputs.X_over_R ?? 15} unit="" onChange={(v) => onUpdate({ X_over_R: v })} step={1} min={1} />
+            <InputField
+              label="Growth Factor (Cp)"
+              value={inputs.Cp ?? 1.0}
+              unit=""
+              tooltip="Future expansion / corrective multiplier on grid current: IG = Cp × Df × Sf × 3I0"
+              onChange={(v) => onUpdate({ Cp: v })}
+              step={0.05}
+              min={0.5}
+              max={2.0}
+            />
           </div>
+          <InputField
+            label="X/R Ratio"
+            value={isSequenceLinked && seqPreview?.step1Fault ? Number((seqPreview.step1Fault.lvTransferApplicable && seqPreview.step1Fault.XR_lv !== null ? seqPreview.step1Fault.XR_lv : faultMode === "sequence_llg" ? seqPreview.step1Fault.XR_llg : seqPreview.step1Fault.XR_lg).toFixed(2)) : (inputs.X_over_R ?? 15)}
+            unit=""
+            disabled={isSequenceLinked || isUpstreamFaultLinked}
+            badge={isSequenceLinked ? "Seq" : undefined}
+            linkedSourceBadge={isUpstreamFaultLinked ? "Linked from Fault Analysis" : undefined}
+            onUnlink={isUpstreamFaultLinked ? onUnlinkFault : undefined}
+            onChange={(v) => onUpdate({ X_over_R: v })}
+            step={1}
+            min={1}
+          />
           <div className="grid grid-cols-2 gap-2 items-end">
             <InputField label="Fault Time (tf)" value={inputs.tf} unit="s" onChange={(v) => onUpdate({ tf: v })} step={0.05} min={0.01} />
             <div className="grid grid-cols-2 gap-1">

@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import {
   Magnet, Settings2, AlertTriangle, CheckCircle2, XCircle,
   ShieldCheck, Activity, RotateCcw, ChevronDown, ChevronRight,
-  FileText, Layers, Zap, HelpCircle, Flame, Cable
+  FileText, FileSpreadsheet, Layers, Zap, HelpCircle, Flame, Cable
 } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -35,6 +35,7 @@ import {
 } from "@/lib/registries/reactorClearancesRegistry";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 import { VerificationBadge } from "@/components/dashboard/sc-forces/VerificationBadge";
+import { SolverAuditModeToggle } from "@/components/v2/SolverAuditModeToggle";
 
 // ─── Shared Focus-Managed Number Input ───
 function InputField({
@@ -183,53 +184,27 @@ export function ReactorClearanceInspector({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-              Solver Audit Mode
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  {
-                    id: "physics" as const satisfies ReactorCalcMode,
-                    label: "Rigorous Physics",
-                    align: "left-0",
-                    heading: "First-Principles Electromagnetic Model",
-                    body: "Computes two-wire rectangular loop inductance and Faraday EMF directly from cable spacing and OD; enforces strict dipole far-field bounds (Lw < 3D and r > 3D).",
-                  },
-                  {
-                    id: "reproduction" as const satisfies ReactorCalcMode,
-                    label: "PDF Reproduction",
-                    align: "right-0",
-                    heading: "Trench Paper Benchmark Verification",
-                    body: "Reproduces exact SVC/TCR mock-up heat-run induced currents (4523 A tangential loop vs 23.5 A radial) alongside all worked thin-plate and MC1/MC2 checks.",
-                  },
-                ]
-              ).map((m) => (
-                <div key={m.id} className="relative group">
-                  <button
-                    type="button"
-                    onClick={() => update({ calculationMode: m.id })}
-                    title={`${m.heading}: ${m.body}`}
-                    className={`w-full py-1.5 px-2.5 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
-                      inputs.calculationMode === m.id
-                        ? "bg-teal-500/15 border-teal-500/50 text-teal-400"
-                        : "bg-card border-border text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                  <div
-                    role="tooltip"
-                    className={`absolute ${m.align} top-full mt-1.5 w-60 p-2.5 rounded-xl bg-popover border border-border shadow-xl z-50 pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-150`}
-                  >
-                    <div className="text-[11px] font-bold text-foreground mb-1">{m.heading}</div>
-                    <div className="text-[10px] text-muted-foreground leading-relaxed">{m.body}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <SolverAuditModeToggle<ReactorCalcMode>
+            activeMode={inputs.calculationMode}
+            onChange={(m) => update({ calculationMode: m })}
+            accent="teal"
+            options={[
+              {
+                id: "physics",
+                label: "Rigorous Physics",
+                align: "left-0",
+                heading: "First-Principles Electromagnetic Model",
+                body: "Computes two-wire rectangular loop inductance and Faraday EMF directly from cable spacing and OD; enforces strict dipole far-field bounds (Lw < 3D and r > 3D).",
+              },
+              {
+                id: "reproduction",
+                label: "PDF Reproduction",
+                align: "right-0",
+                heading: "Trench Paper Benchmark Verification",
+                body: "Reproduces exact SVC/TCR mock-up heat-run induced currents (4523 A tangential loop vs 23.5 A radial) alongside all worked thin-plate and MC1/MC2 checks.",
+              },
+            ]}
+          />
         </Section>
 
         {/* Coil Geometry & Ratings */}
@@ -725,6 +700,20 @@ export function ReactorClearanceCanvas({
   result: ReactorClearanceResult;
 }) {
   const [tab, setTab] = useState<"overview" | "charts" | "checklist" | "trace">("overview");
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+
+  const handleExportExcel = async () => {
+    setIsExportingExcel(true);
+    try {
+      const { downloadReactorExcel } = await import("@/lib/export/reactorExcelExport");
+      await downloadReactorExcel(result);
+    } catch (err) {
+      console.error("Failed to export Reactor Excel:", err);
+      alert("Failed to generate Excel workbook (.xlsx).");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   const fieldSweep = useMemo(() => computeReactorFieldSweep(inputs, 22), [inputs]);
   const flagSweep = useMemo(() => computeFlagLossThicknessSweep(inputs), [inputs]);
@@ -763,7 +752,18 @@ export function ReactorClearanceCanvas({
             X = {result.reactance_ohm.toFixed(2)} Ω ({result.reactivePower_Mvar_singlePhase.toFixed(2)} Mvar/ph)
           </p>
         </div>
-        <VerificationBadge tag={result.worstCaseVerification} />
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <VerificationBadge tag={result.worstCaseVerification} />
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[11.5px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Near-Field Dipole Guard Banner */}
@@ -1200,7 +1200,18 @@ export function ReactorClearanceCanvas({
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Full Trench / IEEE C57.16 / CEA Equation &amp; Clause Trace
             </span>
-            <VerificationBadge tag={result.worstCaseVerification} />
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <VerificationBadge tag={result.worstCaseVerification} />
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={isExportingExcel}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-emerald-400 text-[11.5px] font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>{isExportingExcel ? "Exporting..." : "Export Excel (.xlsx)"}</span>
+          </button>
+        </div>
           </div>
           <div className="divide-y divide-border">
             {result.traceRows.map((row) => (

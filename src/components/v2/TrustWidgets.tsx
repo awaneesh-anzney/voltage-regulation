@@ -6,10 +6,11 @@ import type { ClauseId } from "@/lib/clauseRegistry";
 import { formatClauseDisplay } from "@/lib/clauseRegistry";
 
 // ─── Stale Data Warning Banner ───
-export function StaleWarning({ message, onRecalculate, onDismiss }: {
+export function StaleWarning({ message, onRecalculate, onDismiss, actionLabel = "Recalculate" }: {
   message: string;
   onRecalculate: () => void;
   onDismiss: () => void;
+  actionLabel?: string;
 }) {
   return (
     <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-amber-500/[0.06] border border-amber-500/20 animate-in slide-in-from-top-2 duration-300">
@@ -24,7 +25,7 @@ export function StaleWarning({ message, onRecalculate, onDismiss }: {
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/25 hover:bg-amber-500/25 transition-all cursor-pointer"
         >
           <RefreshCw className="w-3 h-3" />
-          Recalculate
+          {actionLabel}
         </button>
         <button
           onClick={onDismiss}
